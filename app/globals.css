@@ -37,9 +37,9 @@
   --sidebar-accent-foreground: #FFFFFF;
   --sidebar-border: #263B55;
   --sidebar-ring: #2A9D9A;
-  --font-sans: Lato, ui-sans-serif, sans-serif;
-  --font-serif: Lora, ui-serif, serif;
-  --font-mono: "Source Code Pro", ui-monospace, monospace;
+  --font-sans: var(--font-instrument-sans), ui-sans-serif, sans-serif;
+  --font-serif: ui-serif, serif;
+  --font-mono: var(--font-source-code), ui-monospace, monospace;
   --radius: 0.75rem;
   --shadow-x: 0;
   --shadow-y: 1px;
@@ -92,9 +92,9 @@
   --sidebar-accent-foreground: #f4f6f8;
   --sidebar-border: #2a3544;
   --sidebar-ring: #8a9bb0;
-  --font-sans: Lato, ui-sans-serif, sans-serif;
-  --font-serif: Lora, ui-serif, serif;
-  --font-mono: "Source Code Pro", ui-monospace, monospace;
+  --font-sans: var(--font-instrument-sans), ui-sans-serif, sans-serif;
+  --font-serif: ui-serif, serif;
+  --font-mono: var(--font-source-code), ui-monospace, monospace;
   --radius: 0.75rem;
   --shadow-x: 0;
   --shadow-y: 1px;
@@ -146,10 +146,10 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  --font-sans: var(--font-lato), Lato, sans-serif;
-  --font-mono: var(--font-source-code), "Source Code Pro", monospace;
-  --font-serif: Lora, serif;
-  --font-heading: var(--font-lato), Lato, sans-serif;
+  --font-sans: var(--font-instrument-sans), ui-sans-serif, sans-serif;
+  --font-mono: var(--font-source-code), ui-monospace, monospace;
+  --font-serif: ui-serif, serif;
+  --font-heading: var(--font-instrument-sans), ui-sans-serif, sans-serif;
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -171,9 +171,16 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    font-weight: 400;
+    -webkit-font-smoothing: antialiased;
+    @apply bg-background font-sans text-foreground;
   }
   html {
     @apply font-sans;
+  }
+  .financial-value {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    letter-spacing: -0.03em;
   }
 }
