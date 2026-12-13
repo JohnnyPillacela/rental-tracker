@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { DEFAULT_DASHBOARD_MONTH } from "@/features/properties/month";
 import { formatCurrency } from "@/features/properties/format";
+import { DeletePropertyDialog } from "@/features/properties/components/delete-property-form";
 
 type PropertyPageProps = {
     params: Promise<{
@@ -94,6 +95,9 @@ export default async function PropertyPage({
                 }>
                     View monthly
                 </Button>
+            </section>
+            <section className="py-2">
+                <DeletePropertyDialog propertyId={`${propertyId}`} />
             </section>
         </div>
     );

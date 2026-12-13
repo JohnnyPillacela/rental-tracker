@@ -31,6 +31,11 @@ export type AddPropertyState =
     | { ok: false; error: string }
     | null;
 
+export type DeletePropertyState =
+    | { ok: true }
+    | { ok: false; error: string }
+    | null;
+
 type UtilityBillUpdate = {
     id: number;
     amount: number;
@@ -215,4 +220,39 @@ export async function addProperty(
 
     revalidatePath("/dashboard", "layout");
     redirect(`/properties/${property.id}`);
+}
+
+export async function deleteProperty(
+    _prev: DeletePropertyState,
+    formData: FormData
+): Promise<DeletePropertyState> {
+    const address = formData.get("address")?.toString().trim() ?? "";
+    const property_id = formData.get("property_id")?.toString().trim() ?? "";
+    //Temp
+    const verify_id = formData.get("verify_id")?.toString().trimStart() ?? "";
+
+    const id = Number(property_id);
+    const toVerify = Number(verify_id);
+    
+    const supabase = await createClient();
+
+    if (toVerify !== id) {
+        return {
+            ok: false,
+            error: `Verification ID did not match`
+        };
+    }
+
+    const { data: property, error: propertyError } = await supabase
+        .from("properties")
+        .delete()
+        .eq("id", id);
+
+    if (propertyError) {
+        console.error("Failed to delete property:", propertyError.message);
+        return { ok: false, error: "Could not delete property."};
+    }
+
+    revalidatePath(`/properties/${id}`, "layout");
+    redirect("/dashboard");
 }
