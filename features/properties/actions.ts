@@ -88,7 +88,7 @@ export async function updateUtilityBills(
         }
     }
 
-    revalidatePath("/properties/[propertyId]/view", "page");
+    revalidatePath("/properties/[propertyId]", "page");
     return { ok: true };
 }
 

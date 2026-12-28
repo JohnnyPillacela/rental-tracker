@@ -19,9 +19,7 @@ import {
   updateUtilityBills,
   type UpdateUtilityBillState,
 } from "@/features/properties/actions";
-import type { DashboardData } from "@/features/properties/queries";
-
-type UtilityBill = DashboardData["utilityBills"][number];
+import type { UtilityBill } from "@/features/properties/queries";
 
 type UtilityBillsEditDialogProps = {
   utilityBills: UtilityBill[];

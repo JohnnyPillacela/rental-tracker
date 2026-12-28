@@ -1,6 +1,6 @@
 // features/properties/summary.ts
 
-import type { RentStatus } from "@/features/properties/rent-status";
+type RentStatus = "occupied" | "vacant" | "partial_month" | "nonpaying";
 
 type RentAmountRecord = {
   expected_amount: number;

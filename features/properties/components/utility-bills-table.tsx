@@ -2,11 +2,11 @@
 import { Card, CardTitle, CardContent, CardHeader, CardAction } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatCurrency } from "@/features/properties/format";
-import type { DashboardData } from "@/features/properties/queries";
+import type { UtilityBill } from "@/features/properties/queries";
 import { UtilityBillsEditDialog } from "./utility-bills-edit-dialog";
 
 type UtilityBillsTableProps = {
-    utilityBills: DashboardData["utilityBills"];
+    utilityBills: UtilityBill[];
 };
 
 export function UtilityBillsTable({ utilityBills }: UtilityBillsTableProps) {

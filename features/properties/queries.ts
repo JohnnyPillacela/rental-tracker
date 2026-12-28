@@ -5,6 +5,48 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { cache } from "react";
 
+export async function getPropertyUtilityBills(
+  propertyId: number,
+  month: string,
+) {
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from("monthly_utility_bills")
+    .select(`
+        id,
+        month,
+        amount,
+        notes,
+        utility_account:utility_accounts!inner (
+          id,
+          name,
+          utility_category:utility_categories!inner (
+            code,
+            display_name
+          ),
+          property:properties!inner (
+            id,
+            nickname
+          )
+        )
+      `)
+    .eq("month", month)
+    .eq("utility_account.property.id", propertyId)
+    .order("id");
+
+  if (error) {
+    console.error("Failed to load utility bills:", error.message);
+    throw new Error("Utility bills could not be loaded.");
+  }
+
+  return data;
+}
+
+export type UtilityBill = Awaited<
+  ReturnType<typeof getPropertyUtilityBills>
+>[number];
+
 export const getProperties = cache(async () => {
   const supabase = await createClient();
 
