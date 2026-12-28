@@ -4,22 +4,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient, getUserResult } from "@/lib/supabase/server";
-import type { Database } from "@/lib/supabase/database.types";
 import { redirect } from "next/navigation";
-
-type RentStatus = Database["public"]["Enums"]["rent_status"];
-
-const RENT_STATUSES: RentStatus[] = [
-    "occupied",
-    "vacant",
-    "partial_month",
-    "nonpaying",
-];
-
-export type UpdateRentRecordState =
-    | { ok: true }
-    | { ok: false; error: string }
-    | null;
 
 export type UpdateUtilityBillState =
     | { ok: true }
@@ -39,59 +24,6 @@ export type DeletePropertyState =
 type UtilityBillUpdate = {
     id: number;
     amount: number;
-}
-
-export async function updateRentRecord(
-    _prev: UpdateRentRecordState,
-    formData: FormData,
-): Promise<UpdateRentRecordState> {
-    const idRaw = formData.get("id");
-    const collectedRaw = formData.get("collected_amount");
-    const statusRaw = formData.get("status");
-
-    const id = typeof idRaw === "string" ? Number(idRaw) : NaN;
-    const collected_amount =
-        typeof collectedRaw === "string" ? Number(collectedRaw) : NaN;
-    const status = typeof statusRaw === "string" ? statusRaw : "";
-
-    if (!Number.isFinite(id) || id <= 0) {
-        return { ok: false, error: "Invalid rent record." };
-    }
-
-    if (!Number.isFinite(collected_amount) || collected_amount < 0) {
-        return { ok: false, error: "Collected amount must be zero or greater." };
-    }
-
-    if (!RENT_STATUSES.includes(status as RentStatus)) {
-        return { ok: false, error: "Invalid status." };
-    }
-
-    const userResult = await getUserResult();
-
-    if (!userResult.ok) {
-        return { ok: false, error: "Service temporarily unavailable. Try again." };
-    }
-
-    if (!userResult.data) {
-        return { ok: false, error: "You must be signed in." };
-    }
-
-    const supabase = await createClient();
-    const { error } = await supabase
-        .from("monthly_rent_records")
-        .update({
-            collected_amount,
-            status: status as RentStatus,
-        })
-        .eq("id", id);
-
-    if (error) {
-        console.error("Failed to update rent record:", error.message);
-        return { ok: false, error: "Could not save rent record." };
-    }
-
-    revalidatePath("/properties/[propertyId]/view", "page");
-    return { ok: true };
 }
 
 function parseUtilityBillUpdates(

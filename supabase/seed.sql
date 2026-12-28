@@ -85,13 +85,21 @@ declare
   v_apt1_id bigint;
   v_apt2_id bigint;
 
-  v_second_floor_space_id bigint;
-  v_third_floor_whole_id bigint;
-  v_third_floor_room_a_id bigint;
-  v_third_floor_room_b_id bigint;
-  v_basement_space_id bigint;
-  v_apt1_space_id bigint;
-  v_apt2_space_id bigint;
+  v_john_id bigint;
+  v_james_id bigint;
+  v_maria_id bigint;
+  v_kevin_id bigint;
+  v_linda_id bigint;
+  v_carlos_id bigint;
+  v_aisha_id bigint;
+
+  v_john_old_tenancy_id bigint;
+  v_james_tenancy_id bigint;
+  v_maria_tenancy_id bigint;
+  v_kevin_tenancy_id bigint;
+  v_linda_tenancy_id bigint;
+  v_carlos_tenancy_id bigint;
+  v_aisha_tenancy_id bigint;
 
   v_water_category_id smallint;
   v_electric_category_id smallint;
@@ -163,140 +171,190 @@ begin
   )
   returning id into v_basement_id;
 
-  -- Second floor and basement are rented as whole units.
-  insert into public.rental_spaces (
+  -- Tenants belong to the landlord. user_id is set explicitly because
+  -- auth.uid() is null while the seed runs.
+  insert into public.tenants (user_id, first_name, last_name, phone, email)
+  values (v_user_id, 'John', 'Doe', '555-201-0001', 'john.d@example.com')
+  returning id into v_john_id;
+
+  insert into public.tenants (user_id, first_name, last_name, phone, email)
+  values (v_user_id, 'James', 'Doe', '555-201-0002', 'james.d@example.com')
+  returning id into v_james_id;
+
+  insert into public.tenants (user_id, first_name, last_name, phone, email)
+  values (v_user_id, 'Maria', 'Garcia', '555-201-0003', 'maria.g@example.com')
+  returning id into v_maria_id;
+
+  insert into public.tenants (user_id, first_name, last_name, phone, email)
+  values (v_user_id, 'Kevin', 'Brown', '555-201-0004', null)
+  returning id into v_kevin_id;
+
+  insert into public.tenants (user_id, first_name, last_name, phone, email)
+  values (v_user_id, 'Linda', 'Smith', '555-201-0005', 'linda.s@example.com')
+  returning id into v_linda_id;
+
+  -- Second floor is rented per room to two brothers on separate leases.
+  -- John's rent goes from $1,000 to $1,100 in March 2026, so his first
+  -- tenancy ends and a new one starts instead of editing the rent.
+  insert into public.tenancies (
     unit_id,
-    name,
-    space_type,
-    start_month
+    tenant_id,
+    room_label,
+    monthly_rent,
+    start_date,
+    end_date
   )
   values (
     v_second_floor_id,
-    'Second Floor - Whole Apartment',
-    'whole_unit',
-    '2025-01-01'
-  )
-  returning id into v_second_floor_space_id;
-
-  insert into public.rental_spaces (
-    unit_id,
-    name,
-    space_type,
-    start_month
-  )
-  values (
-    v_basement_id,
-    'Basement - Whole Apartment',
-    'whole_unit',
-    '2025-01-01'
-  )
-  returning id into v_basement_space_id;
-
-  -- The third floor was originally rented as a whole apartment.
-  insert into public.rental_spaces (
-    unit_id,
-    name,
-    space_type,
-    start_month,
-    end_month
-  )
-  values (
-    v_third_floor_id,
-    'Third Floor - Whole Apartment',
-    'whole_unit',
+    v_john_id,
+    'Front Room',
+    1000.00,
     '2025-01-01',
-    '2025-06-01'
+    '2026-02-28'
   )
-  returning id into v_third_floor_whole_id;
+  returning id into v_john_old_tenancy_id;
 
-  -- Beginning July 2025, the third floor is rented by room.
-  insert into public.rental_spaces (
+  insert into public.tenancies (
     unit_id,
-    name,
-    space_type,
-    start_month
-  )
-  values (
-    v_third_floor_id,
-    'Third Floor - Room A',
-    'room',
-    '2025-07-01'
-  )
-  returning id into v_third_floor_room_a_id;
-
-  insert into public.rental_spaces (
-    unit_id,
-    name,
-    space_type,
-    start_month
-  )
-  values (
-    v_third_floor_id,
-    'Third Floor - Room B',
-    'room',
-    '2025-07-01'
-  )
-  returning id into v_third_floor_room_b_id;
-
-  -- Historical rent before the third floor changed to room rentals.
-  insert into public.monthly_rent_records (
-    rental_space_id,
-    month,
-    expected_amount,
-    collected_amount,
-    status,
+    tenant_id,
+    room_label,
+    monthly_rent,
+    start_date,
     notes
   )
   values (
-    v_third_floor_whole_id,
-    '2025-06-01',
-    2200.00,
-    2200.00,
-    'occupied',
-    'Final month before switching the apartment to room rentals.'
+    v_second_floor_id,
+    v_john_id,
+    'Front Room',
+    1100.00,
+    '2026-03-01',
+    'Rent increase from $1,000.'
   );
 
-  -- February 2026 monthly rent examples.
-  insert into public.monthly_rent_records (
-    rental_space_id,
-    month,
-    expected_amount,
-    collected_amount,
-    status,
+  insert into public.tenancies (
+    unit_id,
+    tenant_id,
+    room_label,
+    monthly_rent,
+    start_date
+  )
+  values (
+    v_second_floor_id,
+    v_james_id,
+    'Back Room',
+    1500.00,
+    '2025-01-01'
+  )
+  returning id into v_james_tenancy_id;
+
+  -- The third floor was rented as a whole apartment until June 2025.
+  insert into public.tenancies (
+    unit_id,
+    tenant_id,
+    monthly_rent,
+    start_date,
+    end_date,
+    notes
+  )
+  values (
+    v_third_floor_id,
+    v_maria_id,
+    2200.00,
+    '2025-01-01',
+    '2025-06-30',
+    'Moved out; the floor switched to room rentals.'
+  )
+  returning id into v_maria_tenancy_id;
+
+  -- Beginning July 2025, the third floor is rented by room. Only one
+  -- room is leased; the other room is vacant (no tenancy).
+  insert into public.tenancies (
+    unit_id,
+    tenant_id,
+    room_label,
+    monthly_rent,
+    start_date
+  )
+  values (
+    v_third_floor_id,
+    v_kevin_id,
+    'Room A',
+    1200.00,
+    '2025-07-01'
+  )
+  returning id into v_kevin_tenancy_id;
+
+  insert into public.tenancies (
+    unit_id,
+    tenant_id,
+    monthly_rent,
+    start_date
+  )
+  values (
+    v_basement_id,
+    v_linda_id,
+    1700.00,
+    '2025-01-01'
+  )
+  returning id into v_linda_tenancy_id;
+
+  -- Final month of the whole-apartment third floor lease.
+  insert into public.rent_payments (
+    tenancy_id,
+    period_month,
+    amount,
+    paid_on,
+    method
+  )
+  values (
+    v_maria_tenancy_id,
+    '2025-06-01',
+    2200.00,
+    '2025-06-03',
+    'check'
+  );
+
+  -- February 2026 payments.
+  insert into public.rent_payments (
+    tenancy_id,
+    period_month,
+    amount,
+    paid_on,
+    method,
     notes
   )
   values
     (
-      v_second_floor_space_id,
+      v_john_old_tenancy_id,
       '2026-02-01',
-      2400.00,
-      2400.00,
-      'occupied',
+      1000.00,
+      '2026-02-05',
+      'zelle',
       null
     ),
     (
-      v_third_floor_room_a_id,
+      v_james_tenancy_id,
       '2026-02-01',
-      1200.00,
-      1200.00,
-      'occupied',
-      null
-    ),
-    (
-      v_third_floor_room_b_id,
-      '2026-02-01',
-      1200.00,
-      0.00,
-      'vacant',
-      'Room was vacant for the entire month.'
-    ),
-    (
-      v_basement_space_id,
-      '2026-02-01',
-      1700.00,
       1500.00,
-      'occupied',
-      'Tenant paid $200 less than expected; balance remains outstanding.'
+      '2026-02-05',
+      'zelle',
+      null
+    ),
+    (
+      v_kevin_tenancy_id,
+      '2026-02-01',
+      1200.00,
+      '2026-02-01',
+      'cash',
+      null
+    ),
+    (
+      v_linda_tenancy_id,
+      '2026-02-01',
+      1500.00,
+      '2026-02-03',
+      'check',
+      'Paid $200 less than rent; balance remains outstanding.'
     );
 
   -- Look up the preset categories created by the migration.
@@ -504,58 +562,64 @@ begin
   )
   returning id into v_apt2_id;
 
-  insert into public.rental_spaces (
+  insert into public.tenants (user_id, first_name, last_name, phone, email)
+  values (v_user_id, 'Carlos', 'Rivera', '555-301-0001', 'carlos.r@example.com')
+  returning id into v_carlos_id;
+
+  insert into public.tenants (user_id, first_name, last_name, phone, email)
+  values (v_user_id, 'Aisha', 'Johnson', '555-301-0002', 'aisha.j@example.com')
+  returning id into v_aisha_id;
+
+  -- Each duplex apartment is one whole-unit lease.
+  insert into public.tenancies (
     unit_id,
-    name,
-    space_type,
-    start_month
+    tenant_id,
+    monthly_rent,
+    start_date
   )
   values (
     v_apt1_id,
-    'Apt 1 - Whole Apartment',
-    'whole_unit',
+    v_carlos_id,
+    1800.00,
     '2025-01-01'
   )
-  returning id into v_apt1_space_id;
+  returning id into v_carlos_tenancy_id;
 
-  insert into public.rental_spaces (
+  insert into public.tenancies (
     unit_id,
-    name,
-    space_type,
-    start_month
+    tenant_id,
+    monthly_rent,
+    start_date
   )
   values (
     v_apt2_id,
-    'Apt 2 - Whole Apartment',
-    'whole_unit',
+    v_aisha_id,
+    1750.00,
     '2025-01-01'
   )
-  returning id into v_apt2_space_id;
+  returning id into v_aisha_tenancy_id;
 
-  insert into public.monthly_rent_records (
-    rental_space_id,
-    month,
-    expected_amount,
-    collected_amount,
-    status,
-    notes
+  insert into public.rent_payments (
+    tenancy_id,
+    period_month,
+    amount,
+    paid_on,
+    method
   )
   values
     (
-      v_apt1_space_id,
+      v_carlos_tenancy_id,
       '2026-02-01',
       1800.00,
-      1800.00,
-      'occupied',
-      null
+      '2026-02-01',
+      'zelle'
     ),
     (
-      v_apt2_space_id,
+      v_aisha_tenancy_id,
       '2026-02-01',
       1750.00,
-      1750.00,
-      'occupied',
-      null
+      '2026-02-02',
+      'check'
     );
 
   insert into public.utility_accounts (

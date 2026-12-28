@@ -7,52 +7,33 @@ export type Json =
   | Json[]
 
 export type Database = {
+  graphql_public: {
+    Tables: {
+      [_ in never]: never
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      graphql: {
+        Args: {
+          extensions?: Json
+          operationName?: string
+          query?: string
+          variables?: Json
+        }
+        Returns: Json
+      }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
   public: {
     Tables: {
-      monthly_rent_records: {
-        Row: {
-          collected_amount: number
-          created_at: string
-          expected_amount: number
-          id: number
-          month: string
-          notes: string | null
-          rental_space_id: number
-          status: Database["public"]["Enums"]["rent_status"]
-          updated_at: string
-        }
-        Insert: {
-          collected_amount?: number
-          created_at?: string
-          expected_amount: number
-          id?: never
-          month: string
-          notes?: string | null
-          rental_space_id: number
-          status: Database["public"]["Enums"]["rent_status"]
-          updated_at?: string
-        }
-        Update: {
-          collected_amount?: number
-          created_at?: string
-          expected_amount?: number
-          id?: never
-          month?: string
-          notes?: string | null
-          rental_space_id?: number
-          status?: Database["public"]["Enums"]["rent_status"]
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "monthly_rent_records_rental_space_id_fkey"
-            columns: ["rental_space_id"]
-            isOneToOne: false
-            referencedRelation: "rental_spaces"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       monthly_utility_bills: {
         Row: {
           amount: number
@@ -183,46 +164,142 @@ export type Database = {
         }
         Relationships: []
       }
-      rental_spaces: {
+      rent_payments: {
+        Row: {
+          amount: number
+          created_at: string
+          id: number
+          method: Database["public"]["Enums"]["payment_method"] | null
+          notes: string | null
+          paid_on: string
+          period_month: string
+          tenancy_id: number
+          updated_at: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          id?: never
+          method?: Database["public"]["Enums"]["payment_method"] | null
+          notes?: string | null
+          paid_on: string
+          period_month: string
+          tenancy_id: number
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          id?: never
+          method?: Database["public"]["Enums"]["payment_method"] | null
+          notes?: string | null
+          paid_on?: string
+          period_month?: string
+          tenancy_id?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rent_payments_tenancy_id_fkey"
+            columns: ["tenancy_id"]
+            isOneToOne: false
+            referencedRelation: "tenancies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tenancies: {
         Row: {
           created_at: string
-          end_month: string | null
+          end_date: string | null
           id: number
-          name: string
-          space_type: Database["public"]["Enums"]["rental_space_type"]
-          start_month: string
+          monthly_rent: number
+          notes: string | null
+          rent_due_day: number
+          room_label: string | null
+          start_date: string
+          tenant_id: number
           unit_id: number
           updated_at: string
         }
         Insert: {
           created_at?: string
-          end_month?: string | null
+          end_date?: string | null
           id?: never
-          name: string
-          space_type: Database["public"]["Enums"]["rental_space_type"]
-          start_month: string
+          monthly_rent: number
+          notes?: string | null
+          rent_due_day?: number
+          room_label?: string | null
+          start_date: string
+          tenant_id: number
           unit_id: number
           updated_at?: string
         }
         Update: {
           created_at?: string
-          end_month?: string | null
+          end_date?: string | null
           id?: never
-          name?: string
-          space_type?: Database["public"]["Enums"]["rental_space_type"]
-          start_month?: string
+          monthly_rent?: number
+          notes?: string | null
+          rent_due_day?: number
+          room_label?: string | null
+          start_date?: string
+          tenant_id?: number
           unit_id?: number
           updated_at?: string
         }
         Relationships: [
           {
-            foreignKeyName: "rental_spaces_unit_id_fkey"
+            foreignKeyName: "tenancies_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tenancies_unit_id_fkey"
             columns: ["unit_id"]
             isOneToOne: false
             referencedRelation: "units"
             referencedColumns: ["id"]
           },
         ]
+      }
+      tenants: {
+        Row: {
+          created_at: string
+          email: string | null
+          first_name: string
+          id: number
+          last_name: string
+          notes: string | null
+          phone: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          email?: string | null
+          first_name: string
+          id?: never
+          last_name: string
+          notes?: string | null
+          phone: string
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          email?: string | null
+          first_name?: string
+          id?: never
+          last_name?: string
+          notes?: string | null
+          phone?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
       }
       units: {
         Row: {
@@ -375,9 +452,8 @@ export type Database = {
       [_ in never]: never
     }
     Enums: {
+      payment_method: "cash" | "check" | "zelle" | "other"
       property_status: "active" | "inactive" | "sold"
-      rent_status: "occupied" | "vacant" | "partial_month" | "nonpaying"
-      rental_space_type: "whole_unit" | "room"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -503,11 +579,13 @@ export type CompositeTypes<
     : never
 
 export const Constants = {
+  graphql_public: {
+    Enums: {},
+  },
   public: {
     Enums: {
+      payment_method: ["cash", "check", "zelle", "other"],
       property_status: ["active", "inactive", "sold"],
-      rent_status: ["occupied", "vacant", "partial_month", "nonpaying"],
-      rental_space_type: ["whole_unit", "room"],
     },
   },
 } as const

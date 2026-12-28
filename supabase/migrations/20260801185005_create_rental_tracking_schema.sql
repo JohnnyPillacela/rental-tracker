@@ -1,5 +1,7 @@
 begin;
 
+create extension if not exists btree_gist with schema extensions;
+
 -- =========================================================
 -- ENUMS
 -- =========================================================
@@ -10,18 +12,12 @@ create type public.property_status as enum (
   'sold'
 );
 
-create type public.rental_space_type as enum (
-  'whole_unit',
-  'room'
+create type public.payment_method as enum (
+  'cash',
+  'check',
+  'zelle',
+  'other'
 );
-
-create type public.rent_status as enum (
-  'occupied',
-  'vacant',
-  'partial_month',
-  'nonpaying'
-);
-
 
 -- =========================================================
 -- PROPERTIES
@@ -110,108 +106,156 @@ create table public.units (
 create index units_property_id_idx
   on public.units(property_id);
 
--- Prevent "Second Floor" and "second floor" from being added
--- as separate units under the same property.
-create unique index units_property_name_unique_idx
-  on public.units(property_id, lower(name));
+
+-- =========================================================
+-- TENANTS
+-- One row per tenant.
+-- =========================================================
+
+create table public.tenants (
+  id bigint generated always as identity primary key,
+  user_id uuid not null
+    default auth.uid()
+    references auth.users(id)
+    on delete cascade,
+
+  first_name text not null,
+  last_name text not null,
+  phone text not null,
+  email text,
+  notes text,
+
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+
+  constraint tenants_first_name_not_blank
+    check (length(trim(first_name)) > 0),
+
+  constraint tenants_last_name_not_blank
+    check (length(trim(last_name)) > 0),
+
+  constraint tenants_phone_not_blank
+    check (length(trim(phone)) > 0),
+
+  constraint tenants_email_valid
+    check (email is null or email ~ '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$')
+);
+
+create index tenants_user_id_idx
+  on public.tenants(user_id);
 
 
 -- =========================================================
--- RENTAL SPACES
--- Represents the exact space for which rent is collected.
+-- TENANCIES
+-- One row per lease: links one tenant to one unit.
 --
--- A space can represent:
---   - an entire apartment
---   - an individual room
---
--- Historical spaces are closed with end_month, not deleted.
--- start_month and end_month are inclusive.
+-- Rent is never edited in place. A rent change, room move,
+-- or move-out ends this tenancy (end_date) and, if needed,
+-- starts a new one. end_date is inclusive; null = ongoing.
 -- =========================================================
 
-create table public.rental_spaces (
+create table public.tenancies (
   id bigint generated always as identity primary key,
 
   unit_id bigint not null
     references public.units(id)
     on delete cascade,
 
-  name text not null,
+  tenant_id bigint not null
+    references public.tenants(id)
+    on delete restrict,
 
-  space_type public.rental_space_type not null,
+  room_label text,
 
-  start_month date not null,
-  end_month date,
+  monthly_rent numeric(12, 2) not null,
 
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
+  rent_due_day smallint not null default 1,
 
-  constraint rental_spaces_name_not_blank
-    check (length(trim(name)) > 0),
-
-  constraint rental_spaces_start_month_first_day
-    check (
-      start_month = date_trunc('month', start_month)::date
-    ),
-
-  constraint rental_spaces_end_month_first_day
-    check (
-      end_month is null
-      or end_month = date_trunc('month', end_month)::date
-    ),
-
-  constraint rental_spaces_valid_period
-    check (
-      end_month is null
-      or end_month >= start_month
-    )
-);
-
-create index rental_spaces_unit_id_idx
-  on public.rental_spaces(unit_id);
-
-create index rental_spaces_active_period_idx
-  on public.rental_spaces(unit_id, start_month, end_month);
-
-
--- =========================================================
--- MONTHLY RENT RECORDS
--- One record per rental space per calendar month.
--- =========================================================
-
-create table public.monthly_rent_records (
-  id bigint generated always as identity primary key,
-
-  rental_space_id bigint not null
-    references public.rental_spaces(id)
-    on delete cascade,
-
-  month date not null,
-
-  expected_amount numeric(12, 2) not null,
-  collected_amount numeric(12, 2) not null default 0,
-
-  status public.rent_status not null,
+  start_date date not null,
+  end_date date,
 
   notes text,
 
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
 
-  constraint monthly_rent_month_first_day
+  constraint tenancies_room_label_not_blank
     check (
-      month = date_trunc('month', month)::date
+      room_label is null
+      or length(trim(room_label)) > 0
     ),
 
-  constraint monthly_rent_expected_nonnegative
-    check (expected_amount >= 0),
+  constraint tenancies_monthly_rent_nonnegative
+    check (monthly_rent >= 0),
 
-  constraint monthly_rent_collected_nonnegative
-    check (collected_amount >= 0),
+  constraint tenancies_rent_due_day_valid
+    check (rent_due_day between 1 and 28),
 
-  constraint monthly_rent_space_month_unique
-    unique (rental_space_id, month)
+  constraint tenancies_valid_period
+    check (
+      end_date is null
+      or end_date >= start_date
+    ),
+
+  -- The same tenant can't hold two overlapping tenancies
+  -- on the same unit.
+  constraint tenancies_no_overlap
+    exclude using gist (
+      tenant_id with =,
+      unit_id with =,
+      daterange(start_date, end_date, '[]') with &&
+    )
 );
 
+create index tenancies_unit_id_idx
+  on public.tenancies(unit_id);
+
+create index tenancies_tenant_id_idx
+  on public.tenancies(tenant_id);
+
+
+
+-- =========================================================
+-- RENT PAYMENTS
+-- One row per payment received against a tenancy.
+--
+-- period_month is the month the money counts toward.
+-- paid_on is the date the money actually arrived.
+-- A month can have several payments (partial payments).
+-- Paid/partial/unpaid status is derived, never stored.
+-- =========================================================
+
+create table public.rent_payments (
+  id bigint generated always as identity primary key,
+
+  tenancy_id bigint not null
+    references public.tenancies(id)
+    on delete cascade,
+
+  period_month date not null,
+
+  amount numeric(12, 2) not null,
+
+  paid_on date not null,
+
+  method public.payment_method,
+
+  notes text,
+
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+
+  constraint rent_payments_period_month_first_day
+    check (
+      period_month = date_trunc('month', period_month)::date
+    ),
+
+  constraint rent_payments_amount_positive
+    check (amount > 0)
+);
+
+create index rent_payments_tenancy_period_idx
+  on public.rent_payments(tenancy_id, period_month);
 
 -- =========================================================
 -- UTILITY CATEGORIES
@@ -504,13 +548,18 @@ before update on public.units
 for each row
 execute function public.set_updated_at();
 
-create trigger rental_spaces_set_updated_at
-before update on public.rental_spaces
+create trigger rent_payments_set_updated_at
+before update on public.rent_payments
 for each row
 execute function public.set_updated_at();
 
-create trigger monthly_rent_records_set_updated_at
-before update on public.monthly_rent_records
+create trigger tenants_set_updated_at
+before update on public.tenants
+for each row
+execute function public.set_updated_at();
+
+create trigger tenancies_set_updated_at
+before update on public.tenancies
 for each row
 execute function public.set_updated_at();
 
@@ -536,8 +585,9 @@ execute function public.set_updated_at();
 
 alter table public.properties enable row level security;
 alter table public.units enable row level security;
-alter table public.rental_spaces enable row level security;
-alter table public.monthly_rent_records enable row level security;
+alter table public.rent_payments enable row level security;
+alter table public.tenants enable row level security;
+alter table public.tenancies enable row level security;
 alter table public.utility_categories enable row level security;
 alter table public.utility_accounts enable row level security;
 alter table public.utility_account_units enable row level security;
@@ -587,73 +637,94 @@ with check (
   )
 );
 
-
 -- =========================================================
--- RENTAL SPACES RLS
+-- RENT PAYMENTS RLS
 -- Ownership path:
--- rental_space -> unit -> property -> user
+-- rent payment -> tenancy -> unit -> property -> user
 -- =========================================================
 
-create policy "users_manage_rental_spaces_for_own_properties"
-on public.rental_spaces
+create policy "users_manage_rent_payments_for_own_properties"
+on public.rent_payments
 for all
 to authenticated
 using (
   exists (
     select 1
-    from public.units
+    from public.tenancies
+    join public.units
+      on units.id = tenancies.unit_id
     join public.properties
       on properties.id = units.property_id
-    where units.id = rental_spaces.unit_id
+    where tenancies.id = rent_payments.tenancy_id
       and properties.user_id = (select auth.uid())
   )
 )
 with check (
   exists (
     select 1
-    from public.units
+    from public.tenancies
+    join public.units
+      on units.id = tenancies.unit_id
     join public.properties
       on properties.id = units.property_id
-    where units.id = rental_spaces.unit_id
+    where tenancies.id = rent_payments.tenancy_id
       and properties.user_id = (select auth.uid())
   )
 );
 
 
 -- =========================================================
--- MONTHLY RENT RLS
--- Ownership path:
--- rent record -> rental space -> unit -> property -> user
+-- TENANTS RLS
+-- Tenants belong directly to the landlord (user).
 -- =========================================================
 
-create policy "users_manage_rent_records_for_own_properties"
-on public.monthly_rent_records
+create policy "users_manage_own_tenants"
+on public.tenants
+for all
+to authenticated
+using (
+  (select auth.uid()) = user_id
+)
+with check (
+  (select auth.uid()) = user_id
+);
+
+
+-- =========================================================
+-- TENANCIES RLS
+-- Ownership path:
+-- tenancy -> unit -> property -> user
+-- On write, the tenant must also belong to the user.
+-- =========================================================
+
+create policy "users_manage_tenancies_for_own_properties"
+on public.tenancies
 for all
 to authenticated
 using (
   exists (
     select 1
-    from public.rental_spaces
-    join public.units
-      on units.id = rental_spaces.unit_id
+    from public.units
     join public.properties
       on properties.id = units.property_id
-    where rental_spaces.id =
-      monthly_rent_records.rental_space_id
+    where units.id = tenancies.unit_id
       and properties.user_id = (select auth.uid())
   )
 )
 with check (
   exists (
     select 1
-    from public.rental_spaces
-    join public.units
-      on units.id = rental_spaces.unit_id
+    from public.units
     join public.properties
       on properties.id = units.property_id
-    where rental_spaces.id =
-      monthly_rent_records.rental_space_id
+    where units.id = tenancies.unit_id
       and properties.user_id = (select auth.uid())
+  )
+  and exists (
+    select 1
+    from public.tenants
+    where tenants.id = tenancies.tenant_id
+      and tenants.user_id = (select auth.uid())
   )
 );
 
@@ -797,8 +868,9 @@ revoke all privileges
 on table
   public.properties,
   public.units,
-  public.rental_spaces,
-  public.monthly_rent_records,
+  public.rent_payments,
+  public.tenants,
+  public.tenancies,
   public.utility_categories,
   public.utility_accounts,
   public.utility_account_units,
@@ -816,8 +888,9 @@ grant select, insert, update, delete
 on table
   public.properties,
   public.units,
-  public.rental_spaces,
-  public.monthly_rent_records,
+  public.rent_payments,
+  public.tenants,
+  public.tenancies,
   public.utility_accounts,
   public.utility_account_units,
   public.monthly_utility_bills,
@@ -828,8 +901,9 @@ grant usage, select
 on sequence
   public.properties_id_seq,
   public.units_id_seq,
-  public.rental_spaces_id_seq,
-  public.monthly_rent_records_id_seq,
+  public.rent_payments_id_seq,
+  public.tenants_id_seq,
+  public.tenancies_id_seq,
   public.utility_accounts_id_seq,
   public.monthly_utility_bills_id_seq,
   public.mortgage_periods_id_seq
