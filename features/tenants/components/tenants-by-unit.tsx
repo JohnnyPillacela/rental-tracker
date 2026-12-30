@@ -3,16 +3,7 @@
 "use client";
 
 import { useState } from "react";
-import {
-    ChevronDownIcon,
-    ChevronRightIcon,
-    CircleAlertIcon,
-    CircleCheckIcon,
-    CircleDashedIcon,
-    ClockIcon,
-    type LucideIcon,
-} from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import {
     Table,
     TableBody,
@@ -21,7 +12,7 @@ import {
     TableHeader,
     TableRow,
 } from "@/components/ui/table";
-import { formatCurrency, formatDate } from "@/features/properties/format";
+import { formatCurrency, formatDate, formatMonthLabel } from "@/features/properties/format";
 import type { UnitTenancy, UnitWithTenancies } from "@/features/tenants/queries";
 import {
     getRentDueDate,
@@ -38,14 +29,34 @@ type RentPayment = UnitTenancy["rent_payments"][number];
 
 const COLUMN_COUNT = 7;
 
-const STATUS_BADGE: Record<
+const HEAD_CLASS =
+    "h-9 px-3 text-[11px] font-medium tracking-[0.08em] text-muted-foreground uppercase";
+const CELL_CLASS = "px-3 py-2.5";
+
+const STATUS: Record<
     TenancyRentStatus,
-    { label: string; className: string; Icon: LucideIcon }
+    { label: string; dotClassName: string; textClassName: string }
 > = {
-    paid: { label: "Paid", className: "bg-emerald-50 text-emerald-700", Icon: CircleCheckIcon },
-    partial: { label: "Partial", className: "bg-amber-50 text-amber-700", Icon: CircleDashedIcon },
-    unpaid: { label: "Unpaid", className: "bg-red-50 text-red-700", Icon: CircleAlertIcon },
-    due: { label: "Due", className: "bg-zinc-100 text-zinc-700", Icon: ClockIcon },
+    paid: {
+        label: "Paid",
+        dotClassName: "bg-emerald-600",
+        textClassName: "text-foreground",
+    },
+    partial: {
+        label: "Partial",
+        dotClassName: "bg-amber-500",
+        textClassName: "text-foreground",
+    },
+    unpaid: {
+        label: "Unpaid",
+        dotClassName: "bg-destructive",
+        textClassName: "text-destructive",
+    },
+    due: {
+        label: "Due",
+        dotClassName: "bg-muted-foreground/45",
+        textClassName: "text-muted-foreground",
+    },
 };
 
 const METHOD_LABEL: Record<PaymentMethod, string> = {
@@ -79,35 +90,42 @@ export function TenantsByUnit({ units, month, today }: TenantsByUnitProps) {
     }
 
     if (units.length === 0) {
-        return <p className="text-zinc-600">This property has no units yet.</p>;
+        return <p className="text-sm text-muted-foreground">This property has no units yet.</p>;
     }
 
     return (
-        <div className="overflow-hidden rounded-xl border">
-            <Table>
-                <TableHeader>
-                    <TableRow className="hover:bg-transparent">
-                        <TableHead className="pl-4">Tenant</TableHead>
-                        <TableHead>Room</TableHead>
-                        <TableHead>Monthly Rent</TableHead>
-                        <TableHead>Due Date</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead>Paid On</TableHead>
-                        <TableHead>Method</TableHead>
-                    </TableRow>
-                </TableHeader>
-                {units.map((unit) => (
-                    <UnitGroup
-                        key={unit.id}
-                        unit={unit}
-                        month={month}
-                        today={today}
-                        open={openUnitIds.has(unit.id)}
-                        onToggle={() => toggleUnit(unit.id)}
-                    />
-                ))}
-            </Table>
-        </div>
+        <section>
+            <div className="mb-3 flex items-baseline justify-between gap-4">
+                <h2 className="text-sm font-medium">Units & tenants</h2>
+                <p className="text-xs text-muted-foreground">{formatMonthLabel(month)}</p>
+            </div>
+
+            <div className="overflow-hidden rounded-lg border bg-card">
+                <Table>
+                    <TableHeader>
+                        <TableRow className="border-b bg-muted/40 hover:bg-muted/40">
+                            <TableHead className={cn(HEAD_CLASS, "pl-4")}>Tenant</TableHead>
+                            <TableHead className={HEAD_CLASS}>Room</TableHead>
+                            <TableHead className={cn(HEAD_CLASS, "text-right")}>Monthly rent</TableHead>
+                            <TableHead className={HEAD_CLASS}>Due date</TableHead>
+                            <TableHead className={HEAD_CLASS}>Status</TableHead>
+                            <TableHead className={HEAD_CLASS}>Paid on</TableHead>
+                            <TableHead className={cn(HEAD_CLASS, "pr-4")}>Method</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    {units.map((unit) => (
+                        <UnitGroup
+                            key={unit.id}
+                            unit={unit}
+                            month={month}
+                            today={today}
+                            open={openUnitIds.has(unit.id)}
+                            onToggle={() => toggleUnit(unit.id)}
+                        />
+                    ))}
+                </Table>
+            </div>
+        </section>
     );
 }
 
@@ -126,37 +144,39 @@ function UnitGroup({ unit, month, today, open, onToggle }: UnitGroupProps) {
     const total = unitScheduledTotal(activeTenancies, month);
     const tenantCount = activeTenancies.length;
     const Chevron = open ? ChevronDownIcon : ChevronRightIcon;
+    const occupancyLabel =
+        tenantCount === 0
+            ? "Vacant"
+            : `${tenantCount} ${tenantCount === 1 ? "tenant" : "tenants"}`;
 
     return (
         <TableBody className="border-b last:border-b-0">
-            <TableRow className="bg-muted/40 hover:bg-muted/60">
-                <TableCell colSpan={2} className="pl-4">
+            <TableRow className="bg-muted/25 hover:bg-muted/45">
+                <TableCell colSpan={2} className={cn(CELL_CLASS, "pl-4")}>
                     <button
                         type="button"
                         aria-expanded={open}
                         onClick={onToggle}
-                        className="flex items-center gap-2 font-semibold text-zinc-900"
+                        className="flex items-center gap-2 text-left"
                     >
-                        <Chevron className="size-4 text-zinc-500" />
-                        {unit.name}
-                        {tenantCount === 0 ? (
-                            <Badge variant="outline">Vacant</Badge>
-                        ) : (
-                            <Badge className="bg-indigo-50 text-indigo-700">
-                                {tenantCount} {tenantCount === 1 ? "tenant" : "tenants"}
-                            </Badge>
-                        )}
+                        <Chevron className="size-3.5 shrink-0 text-muted-foreground" />
+                        <span className="font-medium">{unit.name}</span>
+                        <span className="text-xs text-muted-foreground">{occupancyLabel}</span>
                     </button>
                 </TableCell>
-                <TableCell colSpan={COLUMN_COUNT - 2} className="font-semibold text-zinc-900">
-                    Unit Total: {formatCurrency(total)}
+                <TableCell className={cn(CELL_CLASS, "financial-value text-right")}>
+                    {formatCurrency(total)}
                 </TableCell>
+                <TableCell colSpan={COLUMN_COUNT - 3} className={cn(CELL_CLASS, "pr-4")} />
             </TableRow>
 
             {open && tenantCount === 0 ? (
                 <TableRow className="hover:bg-transparent">
-                    <TableCell colSpan={COLUMN_COUNT} className="pl-12 text-zinc-500">
-                        Vacant. No active tenancy this month.
+                    <TableCell
+                        colSpan={COLUMN_COUNT}
+                        className={cn(CELL_CLASS, "pl-10 text-muted-foreground")}
+                    >
+                        No active tenancy this month.
                     </TableCell>
                 </TableRow>
             ) : null}
@@ -186,54 +206,48 @@ function TenancyRow({ tenancy, month, today }: TenancyRowProps) {
     const payments = tenancy.rent_payments.filter(
         (payment) => payment.period_month === month,
     );
-    const status = STATUS_BADGE[getTenancyRentStatus(tenancy, payments, month, today)];
+    const status = STATUS[getTenancyRentStatus(tenancy, payments, month, today)];
     const latestPayment = payments.reduce<RentPayment | null>(
         (latest, payment) =>
             latest === null || payment.paid_on > latest.paid_on ? payment : latest,
         null,
     );
-    const initials = `${tenant.first_name[0]}${tenant.last_name[0]}`.toUpperCase();
 
     return (
-        <TableRow>
-            <TableCell className="pl-12">
-                <div className="flex items-center gap-3">
-                    <span
-                        aria-hidden="true"
-                        className="flex size-8 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-xs font-semibold text-indigo-700"
-                    >
-                        {initials}
-                    </span>
-                    <div className="min-w-0">
-                        <p className="font-medium text-zinc-900">
-                            {tenant.first_name} {tenant.last_name}
-                        </p>
-                        <p className="text-xs text-zinc-500">{tenant.email ?? tenant.phone}</p>
-                    </div>
+        <TableRow className="hover:bg-muted/30">
+            <TableCell className={cn(CELL_CLASS, "pl-10")}>
+                <div className="min-w-0">
+                    <p className="font-medium">
+                        {tenant.first_name} {tenant.last_name}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                        {tenant.email ?? tenant.phone ?? "—"}
+                    </p>
                 </div>
             </TableCell>
-            <TableCell>
-                {tenancy.room_label ? (
-                    <Badge variant="secondary">{tenancy.room_label}</Badge>
-                ) : (
-                    <span className="text-zinc-500">Whole unit</span>
-                )}
+            <TableCell className={cn(CELL_CLASS, "text-muted-foreground")}>
+                {tenancy.room_label ?? "Whole unit"}
             </TableCell>
-            <TableCell>{formatCurrency(tenancy.monthly_rent)}</TableCell>
-            <TableCell>{formatDate(getRentDueDate(month, tenancy.rent_due_day))}</TableCell>
-            <TableCell>
-                <Badge className={cn("gap-1", status.className)}>
-                    <status.Icon data-icon="inline-start" />
+            <TableCell className={cn(CELL_CLASS, "financial-value text-right")}>
+                {formatCurrency(tenancy.monthly_rent)}
+            </TableCell>
+            <TableCell className={cn(CELL_CLASS, "tabular-nums text-muted-foreground")}>
+                {formatDate(getRentDueDate(month, tenancy.rent_due_day))}
+            </TableCell>
+            <TableCell className={CELL_CLASS}>
+                <span className={cn("inline-flex items-center gap-1.5", status.textClassName)}>
+                    <span
+                        aria-hidden="true"
+                        className={cn("size-1.5 shrink-0 rounded-full", status.dotClassName)}
+                    />
                     {status.label}
-                </Badge>
+                </span>
             </TableCell>
-            <TableCell>{latestPayment ? formatDate(latestPayment.paid_on) : "—"}</TableCell>
-            <TableCell>
-                {latestPayment?.method ? (
-                    <Badge variant="outline">{METHOD_LABEL[latestPayment.method]}</Badge>
-                ) : (
-                    "—"
-                )}
+            <TableCell className={cn(CELL_CLASS, "tabular-nums text-muted-foreground")}>
+                {latestPayment ? formatDate(latestPayment.paid_on) : "—"}
+            </TableCell>
+            <TableCell className={cn(CELL_CLASS, "pr-4 text-muted-foreground")}>
+                {latestPayment?.method ? METHOD_LABEL[latestPayment.method] : "—"}
             </TableCell>
         </TableRow>
     );
