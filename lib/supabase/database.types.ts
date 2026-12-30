@@ -128,6 +128,7 @@ export type Database = {
           created_at: string
           id: number
           nickname: string
+          photo_path: string | null
           purchase_price: number | null
           state: string
           status: Database["public"]["Enums"]["property_status"]
@@ -141,6 +142,7 @@ export type Database = {
           created_at?: string
           id?: never
           nickname: string
+          photo_path?: string | null
           purchase_price?: number | null
           state: string
           status?: Database["public"]["Enums"]["property_status"]
@@ -154,6 +156,7 @@ export type Database = {
           created_at?: string
           id?: never
           nickname?: string
+          photo_path?: string | null
           purchase_price?: number | null
           state?: string
           status?: Database["public"]["Enums"]["property_status"]
