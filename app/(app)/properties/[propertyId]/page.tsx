@@ -1,7 +1,7 @@
 // app/(app)/properties/[propertyId]/page.tsx
 
 import { notFound } from "next/navigation";
-import { getProperty, getPropertyMortgagePeriods } from "@/features/properties/queries";
+import { getProperty, getPropertyMortgagePeriods, getPropertyPhotoUrl } from "@/features/properties/queries";
 import { getMortgageForProperty } from "@/features/properties/summary";
 import { PropertyHero } from "@/features/properties/components/property-hero";
 import { requireUser } from "@/lib/supabase/server";
@@ -37,9 +37,10 @@ export default async function PropertyPage({
     const month = DEFAULT_DASHBOARD_MONTH;
     // Today may be different in vercel server environment because it's not timezone aware
     const today = format(new Date(), "yyyy-MM-dd");
-    const [units, mortgagePeriods] = await Promise.all([
+    const [units, mortgagePeriods, photoUrl] = await Promise.all([
         getPropertyTenancies(propertyId, month),
         getPropertyMortgagePeriods(propertyId),
+        getPropertyPhotoUrl(property.photo_path),
     ]);
     const mortgage = getMortgageForProperty(mortgagePeriods, month, propertyId);
 
@@ -50,7 +51,7 @@ export default async function PropertyPage({
             </section>
 
             <section className="py-2">
-                <PropertyHero property={property} unitCount={units.length} mortgage={mortgage} />
+                <PropertyHero property={property} photoUrl={photoUrl} unitCount={units.length} mortgage={mortgage} />
             </section>
 
             <section className="py-2">

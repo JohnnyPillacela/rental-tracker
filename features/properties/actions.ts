@@ -5,6 +5,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient, getUserResult } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
+import { PHOTO_BUCKET } from "./photo";
 
 export type UpdateUtilityBillState =
     | { ok: true }
@@ -178,13 +179,120 @@ export async function deleteProperty(
     const { data: property, error: propertyError } = await supabase
         .from("properties")
         .delete()
-        .eq("id", id);
+        .eq("id", id)
+        .select("photo_path")
+        .maybeSingle();
 
     if (propertyError) {
         console.error("Failed to delete property:", propertyError.message);
         return { ok: false, error: "Could not delete property."};
     }
 
+    if (property?.photo_path) {
+        const { error: photoError } = await supabase.storage
+            .from(PHOTO_BUCKET)
+            .remove([property.photo_path]);
+        if (photoError) console.error("Failed to delete photo:", photoError.message);
+    }
+
     revalidatePath(`/properties/${id}`, "layout");
     redirect("/dashboard");
+}
+
+type PhotoResult = { ok: true } | { ok: false; error: string };
+
+/** Confirms the user owns the property and builds its photo path. */
+async function getPhotoContext(propertyId: number) {
+    const userResult = await getUserResult();
+
+    if (!userResult.ok) {
+        return { ok: false as const, error: "Service temporarily unavailable. Try again." };
+    }
+    if (!userResult.data) {
+        return { ok: false as const, error: "You must be signed in." };
+    }
+
+    const userId = userResult.data.id;
+    const supabase = await createClient();
+    const { data: property, error } = await supabase
+        .from("properties")
+        .select("id")
+        .eq("id", propertyId)
+        .eq("user_id", userId)
+        .maybeSingle();
+
+    if (error) {
+        console.error("Failed to check property:", error.message);
+        return { ok: false as const, error: "Could not load property." };
+    }
+    if (!property) {
+        return { ok: false as const, error: "Property not found." };
+    }
+
+    return { ok: true as const, supabase, path: `${userId}/${property.id}/cover` };
+}
+
+/** Step 1: hand the browser a temporary upload pass. */
+export async function createPropertyPhotoUpload(
+    propertyId: number,
+): Promise<{ ok: true; path: string; token: string } | { ok: false; error: string }> {
+    const context = await getPhotoContext(propertyId);
+    if (!context.ok) return context;
+
+    const { data, error } = await context.supabase.storage
+        .from(PHOTO_BUCKET)
+        .createSignedUploadUrl(context.path, { upsert: true });
+
+    if (error) {
+        console.error("Failed to create photo upload:", error.message);
+        return { ok: false, error: "Could not start upload." };
+    }
+
+    return { ok: true, path: data.path, token: data.token };
+}
+
+/** Step 3: remember where the photo is. */
+export async function savePropertyPhoto(propertyId: number): Promise<PhotoResult> {
+    const context = await getPhotoContext(propertyId);
+    if (!context.ok) return context;
+
+    const { error } = await context.supabase
+        .from("properties")
+        .update({ photo_path: context.path })
+        .eq("id", propertyId);
+
+    if (error) {
+        console.error("Failed to save photo path:", error.message);
+        return { ok: false, error: "Could not save photo." };
+    }
+
+    revalidatePath("/properties/[propertyId]", "page");
+    return { ok: true };
+}
+
+export async function removePropertyPhoto(propertyId: number): Promise<PhotoResult> {
+    const context = await getPhotoContext(propertyId);
+    if (!context.ok) return context;
+
+    const { error: storageError } = await context.supabase.storage
+        .from(PHOTO_BUCKET)
+        .remove([context.path]);
+
+    if (storageError) {
+        console.error("Failed to delete photo:", storageError.message);
+        return { ok: false, error: "Could not remove photo." };
+    }
+
+    const { error } = await context.supabase
+        .from("properties")
+        .update({ photo_path: null })
+        .eq("id", propertyId);
+
+    if (error) {
+        console.error("Failed to clear photo path:", error.message);
+        return { ok: false, error: "Could not remove photo." };
+    }
+
+    revalidatePath("/properties/[propertyId]", "page");
+    return { ok: true };
 }

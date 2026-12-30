@@ -3,6 +3,7 @@
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
+import { PHOTO_BUCKET } from "./photo";
 import { cache } from "react";
 
 export async function getPropertyUtilityBills(
@@ -101,4 +102,21 @@ export async function getPropertyMortgagePeriods(propertyId: number) {
   }
 
   return data;
+}
+
+/** Private photo → link that works for one hour. Null shows the street number. */
+export async function getPropertyPhotoUrl(photoPath: string | null) {
+  if (!photoPath) return null;
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.storage
+    .from(PHOTO_BUCKET)
+    .createSignedUrl(photoPath, 60 * 60);
+
+  if (error) {
+    console.error("Failed to load property photo:", error.message);
+    return null;
+  }
+
+  return data.signedUrl;
 }
