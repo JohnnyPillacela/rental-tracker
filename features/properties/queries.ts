@@ -68,7 +68,7 @@ export const getProperty = cache(async (propertyId: number) => {
 
   const { data, error } = await supabase
     .from("properties")
-    .select("id, nickname, street_address, city, state, zip_code, purchase_price, status")
+    .select("id, nickname, street_address, city, state, zip_code, purchase_price, status, photo_path")
     .eq("id", propertyId)
     .maybeSingle();
 
@@ -80,3 +80,25 @@ export const getProperty = cache(async (propertyId: number) => {
 });
 
 export type PropertyListItem = Awaited<ReturnType<typeof getProperties>>[number];
+
+export async function getPropertyMortgagePeriods(propertyId: number) {
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from("mortgage_periods")
+    .select(`
+        interest_rate,
+        start_month,
+        end_month,
+        scheduled_payment,
+        property:properties!inner ( id )
+      `)
+    .eq("property_id", propertyId);
+
+  if (error) {
+    console.error("Failed to load mortgage:", error.message);
+    throw new Error("Mortgage could not be loaded.");
+  }
+
+  return data;
+}

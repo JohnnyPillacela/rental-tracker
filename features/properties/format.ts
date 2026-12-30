@@ -23,3 +23,9 @@ export function formatInterestRate(interestRate: number | null): string {
   if (interestRate === null) return "—";
   return `${interestRate}%`;
 }
+
+/** "517 Adams Ave" → "517". Falls back to the nickname's first letter. */
+export function getPropertyInitials(streetAddress: string, nickname: string): string {
+  const match = streetAddress.trim().match(/^\d+(-\d+)?[A-Za-z]?\b/);
+  return match?.[0] ?? nickname.trim().charAt(0).toUpperCase();
+}
