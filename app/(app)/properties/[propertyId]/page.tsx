@@ -5,6 +5,10 @@ import { getProperty } from "@/features/properties/queries";
 import { requireUser } from "@/lib/supabase/server";
 import { formatCurrency } from "@/features/properties/format";
 import { DeletePropertyDialog } from "@/features/properties/components/delete-property-form";
+import { TenantsByUnit } from "@/features/tenants/components/tenants-by-unit";
+import { DEFAULT_DASHBOARD_MONTH } from "@/features/properties/month";
+import { format } from "date-fns";
+import { getPropertyTenancies } from "@/features/tenants/queries";
 
 type PropertyPageProps = {
     params: Promise<{
@@ -22,6 +26,7 @@ function sampleDetails(
     address: string,
     city: string,
     purchasePrice: number | null,
+    units: number,
 ) {
     const utilities =
         SAMPLE_UTILITIES[city.trim().toLowerCase()] ?? "PSEG · local water";
@@ -37,7 +42,7 @@ function sampleDetails(
         { emoji: "📉", label: "Monthly expenses", value: formatCurrency(1250) },
         { emoji: "⚡", label: "Utilities", value: utilities },
         { emoji: "💰", label: "Monthly income", value: formatCurrency(4800) },
-        { emoji: "🏠", label: "# of Units", value: "3" },
+        { emoji: "🏠", label: "# of Units", value: units },
     ];
 }
 
@@ -58,8 +63,13 @@ export default async function PropertyPage({
         notFound();
     }
 
+    const month = DEFAULT_DASHBOARD_MONTH;
+    // Today may be different in vercel server environment because it's not timezone aware
+    const today = format(new Date(), "yyyy-MM-dd");
+    const units = await getPropertyTenancies(propertyId, month);
+
     const address = `${property.street_address}, ${property.city}, ${property.state} ${property.zip_code}`;
-    const details = sampleDetails(address, property.city, property.purchase_price);
+    const details = sampleDetails(address, property.city, property.purchase_price, units.length);
 
     return (
         <div className="mx-auto w-full min-w-0 max-w-5xl px-6 py-10">
@@ -84,6 +94,10 @@ export default async function PropertyPage({
                         </li>
                     ))}
                 </ul>
+            </section>
+
+            <section className="py-2">
+                <TenantsByUnit units={units} month={month} today={today} />
             </section>
 
             <section className="py-2">

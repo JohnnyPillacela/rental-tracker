@@ -15,6 +15,10 @@ export function formatMonthLabel(month: string): string {
   return format(parseISO(month), "MMMM yyyy");
 }
 
+export function formatDate(date: string): string {
+  return format(parseISO(date), "MMM d, yyyy");
+}
+
 export function formatInterestRate(interestRate: number | null): string {
   if (interestRate === null) return "—";
   return `${interestRate}%`;
