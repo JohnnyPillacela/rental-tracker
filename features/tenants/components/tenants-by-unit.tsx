@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/table";
 import { formatCurrency, formatDate, formatMonthLabel } from "@/features/properties/format";
 import { AddTenantDialog } from "@/features/tenants/components/add-tenant-dialog";
+import { getLeaseLabel } from "@/features/tenants/lease";
 import type { UnitTenancy, UnitWithTenancies } from "@/features/tenants/queries";
 import {
     getRentDueDate,
@@ -263,7 +264,8 @@ function TenancyRow({ tenancy, month, today }: TenancyRowProps) {
                 </div>
             </TableCell>
             <TableCell className={cn(CELL_CLASS, "text-muted-foreground")}>
-                {tenancy.room_label ?? "Whole unit"}
+                <p>{tenancy.room_label ?? "Whole unit"}</p>
+                <p className="text-xs">{getLeaseLabel(tenancy.lease_end_date, month)}</p>
             </TableCell>
             <TableCell className={cn(CELL_CLASS, "financial-value text-right")}>
                 {formatCurrency(tenancy.monthly_rent)}

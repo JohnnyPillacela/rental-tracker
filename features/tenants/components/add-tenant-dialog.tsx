@@ -3,6 +3,7 @@
 "use client";
 
 import { startTransition, useActionState, useEffect, useState } from "react";
+import { addYears, format, isValid, parseISO, subDays } from "date-fns";
 import { PlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -19,6 +20,20 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { addTenant, type AddTenantState } from "../actions";
 import { ROOM_LABELS } from "../rooms";
+
+const LEASE_TYPES = [
+    { value: "fixed", label: "Fixed term" },
+    { value: "month_to_month", label: "Month-to-month" },
+] as const;
+
+type LeaseType = (typeof LEASE_TYPES)[number]["value"];
+
+/** Last day of a one-year lease. Blank while the start date is incomplete. */
+function oneYearLeaseEnd(startDate: string): string {
+    const start = parseISO(startDate);
+    if (!isValid(start)) return "";
+    return format(subDays(addYears(start, 1), 1), "yyyy-MM-dd");
+}
 
 type AddTenantDialogProps = {
     unitId: number;
@@ -65,6 +80,11 @@ function AddTenantForm({
 }: AddTenantFormProps) {
     const [byRoom, setByRoom] = useState(defaultByRoom);
     const [roomLabel, setRoomLabel] = useState("");
+    const [leaseType, setLeaseType] = useState<LeaseType>("fixed");
+    const [startDate, setStartDate] = useState(defaultStartDate);
+    // Null until the landlord edits it, so it follows the start date.
+    const [editedLeaseEnd, setEditedLeaseEnd] = useState<string | null>(null);
+    const leaseEndDate = editedLeaseEnd ?? oneYearLeaseEnd(startDate);
     const [state, formAction, pending] = useActionState<AddTenantState, FormData>(
         addTenant,
         null,
@@ -90,6 +110,7 @@ function AddTenantForm({
             <input type="hidden" name="unit_id" value={unitId} />
             <input type="hidden" name="by_room" value={String(byRoom)} />
             <input type="hidden" name="room_label" value={roomLabel} />
+            <input type="hidden" name="lease_type" value={leaseType} />
 
             <div className="grid grid-cols-2 gap-4">
                 <div className="col-span-1">
@@ -171,20 +192,54 @@ function AddTenantForm({
                         required
                     />
                 </div>
+
+                <div className="col-span-2">
+                    <p className="py-1 text-sm leading-none font-medium">Lease</p>
+                    <div role="group" aria-label="Lease" className="my-1 flex flex-wrap gap-2">
+                        {LEASE_TYPES.map(({ value, label }) => {
+                            const selected = leaseType === value;
+
+                            return (
+                                <Button
+                                    key={value}
+                                    type="button"
+                                    size="sm"
+                                    variant={selected ? "default" : "outline"}
+                                    aria-pressed={selected}
+                                    onClick={() => setLeaseType(value)}
+                                >
+                                    {label}
+                                </Button>
+                            );
+                        })}
+                    </div>
+                </div>
+
                 <div className="col-span-1">
                     <Label htmlFor={fieldId("start_date")}>Start date</Label>
                     <Input
                         type="date"
                         name="start_date"
                         id={fieldId("start_date")}
-                        defaultValue={defaultStartDate}
+                        value={startDate}
+                        onChange={(event) => setStartDate(event.target.value)}
                         required
                     />
                 </div>
-                <div className="col-span-1">
-                    <Label htmlFor={fieldId("end_date")}>End date (optional)</Label>
-                    <Input type="date" name="end_date" id={fieldId("end_date")} />
-                </div>
+                {leaseType === "fixed" ? (
+                    <div className="col-span-1">
+                        <Label htmlFor={fieldId("lease_end_date")}>Lease ends</Label>
+                        <Input
+                            type="date"
+                            name="lease_end_date"
+                            id={fieldId("lease_end_date")}
+                            min={startDate}
+                            value={leaseEndDate}
+                            onChange={(event) => setEditedLeaseEnd(event.target.value)}
+                            required
+                        />
+                    </div>
+                ) : null}
             </div>
 
             {state?.ok === false ? (

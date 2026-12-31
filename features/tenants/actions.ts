@@ -9,7 +9,7 @@ import { ROOM_LABELS } from "./rooms";
 
 export type AddTenantState =
     | { ok: true }
-    | { ok: false; error: string; values: Record<string, string> }
+    | { ok: false; error: string }
     | null;
 
 const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
@@ -34,9 +34,10 @@ export async function addTenant(
         monthly_rent: read("monthly_rent"),
         rent_due_day: read("rent_due_day"),
         start_date: read("start_date"),
-        end_date: read("end_date"),
+        lease_type: read("lease_type"),
+        lease_end_date: read("lease_end_date"),
     };
-    const fail = (error: string): AddTenantState => ({ ok: false, error, values });
+    const fail = (error: string): AddTenantState => ({ ok: false, error });
 
     const unitId = Number(read("unit_id"));
     const byRoom = read("by_room") === "true";
@@ -65,11 +66,18 @@ export async function addTenant(
     if (!isDate(values.start_date)) {
         return fail("Enter a valid start date.");
     }
-    if (values.end_date && !isDate(values.end_date)) {
-        return fail("Enter a valid end date.");
+    if (values.lease_type !== "fixed" && values.lease_type !== "month_to_month") {
+        return fail("Choose a lease type.");
     }
-    if (values.end_date && values.end_date < values.start_date) {
-        return fail("End date can't be before the start date.");
+
+    // Null = month-to-month.
+    const leaseEndDate = values.lease_type === "fixed" ? values.lease_end_date : null;
+
+    if (leaseEndDate !== null && !isDate(leaseEndDate)) {
+        return fail("Enter a valid lease end date.");
+    }
+    if (leaseEndDate !== null && leaseEndDate < values.start_date) {
+        return fail("The lease can't end before the start date.");
     }
 
     const userResult = await getUserResult();
@@ -104,7 +112,7 @@ export async function addTenant(
         monthly_rent: monthlyRent,
         rent_due_day: rentDueDay,
         start_date: values.start_date,
-        end_date: values.end_date || null,
+        lease_end_date: leaseEndDate,
     });
 
     if (tenancyError) {

@@ -23,6 +23,7 @@ export const getPropertyTenancies = cache(async (propertyId: number, month: stri
           rent_due_day,
           start_date,
           end_date,
+          lease_end_date,
           tenant:tenants!inner (
             id,
             first_name,
