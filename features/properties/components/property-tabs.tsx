@@ -39,7 +39,7 @@ export function PropertyTabs(panels: PropertyTabsProps) {
 
     return (
         <Tabs value={activeTab} onValueChange={selectTab}>
-            <TabsList variant="line" className="w-full justify-start border-b">
+            <TabsList variant="roofline" className="w-full justify-start">
                 {TABS.map(({ value, label }) => (
                     <TabsTrigger key={value} value={value} className="flex-none px-2 sm:px-3">
                         {label}
