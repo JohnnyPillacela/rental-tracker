@@ -39,6 +39,8 @@ type AddTenantDialogProps = {
     unitId: number;
     unitName: string;
     takenRooms: string[];
+    /** First free day (YYYY-MM-DD) of rooms whose tenant is moving out. */
+    roomStartDates: Partial<Record<string, string>>;
     defaultByRoom: boolean;
     defaultStartDate: string; // YYYY-MM-DD
 };
@@ -74,6 +76,7 @@ type AddTenantFormProps = Omit<AddTenantDialogProps, "unitName"> & {
 function AddTenantForm({
     unitId,
     takenRooms,
+    roomStartDates,
     defaultByRoom,
     defaultStartDate,
     setOpen,
@@ -81,9 +84,12 @@ function AddTenantForm({
     const [byRoom, setByRoom] = useState(defaultByRoom);
     const [roomLabel, setRoomLabel] = useState("");
     const [leaseType, setLeaseType] = useState<LeaseType>("fixed");
-    const [startDate, setStartDate] = useState(defaultStartDate);
-    // Null until the landlord edits it, so it follows the start date.
+    // Both dates are null until the landlord edits them. Until then, the start
+    // date follows the chosen room and the lease end follows the start date.
+    const [editedStartDate, setEditedStartDate] = useState<string | null>(null);
     const [editedLeaseEnd, setEditedLeaseEnd] = useState<string | null>(null);
+    const roomStartDate = byRoom ? roomStartDates[roomLabel] : undefined;
+    const startDate = editedStartDate ?? roomStartDate ?? defaultStartDate;
     const leaseEndDate = editedLeaseEnd ?? oneYearLeaseEnd(startDate);
     const [state, formAction, pending] = useActionState<AddTenantState, FormData>(
         addTenant,
@@ -222,7 +228,7 @@ function AddTenantForm({
                         name="start_date"
                         id={fieldId("start_date")}
                         value={startDate}
-                        onChange={(event) => setStartDate(event.target.value)}
+                        onChange={(event) => setEditedStartDate(event.target.value)}
                         required
                     />
                 </div>

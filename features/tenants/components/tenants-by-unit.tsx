@@ -4,7 +4,6 @@
 
 import { useState } from "react";
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
-import { addDays, format, parseISO } from "date-fns";
 import {
     Table,
     TableBody,
@@ -15,7 +14,8 @@ import {
 } from "@/components/ui/table";
 import { formatCurrency, formatDate, formatMonthLabel } from "@/features/properties/format";
 import { AddTenantDialog } from "@/features/tenants/components/add-tenant-dialog";
-import { getLeaseLabel } from "@/features/tenants/lease";
+import { MoveOutMenu } from "@/features/tenants/components/move-out-dialog";
+import { dayAfter, getLeaseLabel } from "@/features/tenants/lease";
 import type { UnitTenancy, UnitWithTenancies } from "@/features/tenants/queries";
 import {
     getRentDueDate,
@@ -30,7 +30,7 @@ import { cn } from "@/lib/utils";
 type PaymentMethod = Database["public"]["Enums"]["payment_method"];
 type RentPayment = UnitTenancy["rent_payments"][number];
 
-const COLUMN_COUNT = 7;
+const COLUMN_COUNT = 8;
 
 const HEAD_CLASS =
     "h-9 px-3 text-[11px] font-medium tracking-[0.08em] text-muted-foreground uppercase";
@@ -113,7 +113,10 @@ export function TenantsByUnit({ units, month, today }: TenantsByUnitProps) {
                             <TableHead className={HEAD_CLASS}>Due date</TableHead>
                             <TableHead className={HEAD_CLASS}>Status</TableHead>
                             <TableHead className={HEAD_CLASS}>Paid on</TableHead>
-                            <TableHead className={cn(HEAD_CLASS, "pr-4")}>Method</TableHead>
+                            <TableHead className={HEAD_CLASS}>Method</TableHead>
+                            <TableHead className={cn(HEAD_CLASS, "w-0 pr-4")}>
+                                <span className="sr-only">Options</span>
+                            </TableHead>
                         </TableRow>
                     </TableHeader>
                     {units.map((unit) => (
@@ -130,11 +133,6 @@ export function TenantsByUnit({ units, month, today }: TenantsByUnitProps) {
             </div>
         </section>
     );
-}
-
-/** Both dates are YYYY-MM-DD. */
-function dayAfter(date: string): string {
-    return format(addDays(parseISO(date), 1), "yyyy-MM-dd");
 }
 
 type UnitGroupProps = {
@@ -157,11 +155,12 @@ function UnitGroup({ unit, month, today, open, onToggle }: UnitGroupProps) {
             ? "Vacant"
             : `${tenantCount} ${tenantCount === 1 ? "tenant" : "tenants"}`;
 
-    const wholeLeases = activeTenancies.filter((t) => t.room_label === null);
-    const roomLeases = activeTenancies.filter((t) => t.room_label !== null);
+    // Availability looks at every loaded lease, including ones that start later.
+    const wholeLeases = unit.tenancies.filter((t) => t.room_label === null);
+    const roomLeases = unit.tenancies.filter((t) => t.room_label !== null);
 
-    // A whole-apartment lease with no end date leaves nothing to rent.
-    const rentedWhole = wholeLeases.some((t) => t.end_date === null);
+    // A whole-apartment lease with no move-out date leaves nothing to rent.
+    const openWholeLease = wholeLeases.find((t) => t.end_date === null);
 
     const takenRooms = roomLeases
         .filter((t) => t.end_date === null)
@@ -172,6 +171,15 @@ function UnitGroup({ unit, month, today, open, onToggle }: UnitGroupProps) {
         .sort()
         .at(-1);
     const defaultStartDate = lastWholeEndDate ? dayAfter(lastWholeEndDate) : month;
+
+    // First free day of each room whose tenant is moving out.
+    const roomStartDates: Record<string, string> = {};
+    for (const { room_label, end_date } of roomLeases) {
+        if (room_label === null || end_date === null) continue;
+        const freeFrom = dayAfter(end_date);
+        const current = roomStartDates[room_label] ?? defaultStartDate;
+        roomStartDates[room_label] = freeFrom > current ? freeFrom : current;
+    }
 
     return (
         <TableBody className="border-b last:border-b-0">
@@ -192,15 +200,18 @@ function UnitGroup({ unit, month, today, open, onToggle }: UnitGroupProps) {
                     {formatCurrency(total)}
                 </TableCell>
                 <TableCell colSpan={COLUMN_COUNT - 3} className={cn(CELL_CLASS, "pr-4 text-right")}>
-                    {rentedWhole ? (
+                    {openWholeLease ? (
                         <span className="text-xs text-muted-foreground">
-                            Rented as a whole apartment
+                            {isTenancyActive(openWholeLease, month)
+                                ? "Rented as a whole apartment"
+                                : `Rented from ${formatDate(openWholeLease.start_date)}`}
                         </span>
                     ) : (
                         <AddTenantDialog
                             unitId={unit.id}
                             unitName={unit.name}
                             takenRooms={takenRooms}
+                            roomStartDates={roomStartDates}
                             defaultByRoom={roomLeases.length > 0}
                             defaultStartDate={defaultStartDate}
                         />
@@ -224,6 +235,12 @@ function UnitGroup({ unit, month, today, open, onToggle }: UnitGroupProps) {
                       <TenancyRow
                           key={tenancy.id}
                           tenancy={tenancy}
+                          unitName={unit.name}
+                          staysOnFloor={unit.tenancies.some(
+                              (other) =>
+                                  other.tenant.id === tenancy.tenant.id &&
+                                  other.start_date > tenancy.start_date,
+                          )}
                           month={month}
                           today={today}
                       />
@@ -235,12 +252,19 @@ function UnitGroup({ unit, month, today, open, onToggle }: UnitGroupProps) {
 
 type TenancyRowProps = {
     tenancy: UnitTenancy;
+    unitName: string;
+    /** They have a later lease on this floor, e.g. after a rent change. */
+    staysOnFloor: boolean;
     month: string;
     today: string;
 };
 
-function TenancyRow({ tenancy, month, today }: TenancyRowProps) {
+function TenancyRow({ tenancy, unitName, staysOnFloor, month, today }: TenancyRowProps) {
     const { tenant } = tenancy;
+    const leaseLabel =
+        tenancy.end_date !== null && !staysOnFloor
+            ? `Moves out ${formatDate(tenancy.end_date)}`
+            : getLeaseLabel(tenancy.lease_end_date, month);
     const payments = tenancy.rent_payments.filter(
         (payment) => payment.period_month === month,
     );
@@ -265,7 +289,7 @@ function TenancyRow({ tenancy, month, today }: TenancyRowProps) {
             </TableCell>
             <TableCell className={cn(CELL_CLASS, "text-muted-foreground")}>
                 <p>{tenancy.room_label ?? "Whole unit"}</p>
-                <p className="text-xs">{getLeaseLabel(tenancy.lease_end_date, month)}</p>
+                <p className="text-xs">{leaseLabel}</p>
             </TableCell>
             <TableCell className={cn(CELL_CLASS, "financial-value text-right")}>
                 {formatCurrency(tenancy.monthly_rent)}
@@ -285,8 +309,21 @@ function TenancyRow({ tenancy, month, today }: TenancyRowProps) {
             <TableCell className={cn(CELL_CLASS, "tabular-nums text-muted-foreground")}>
                 {latestPayment ? formatDate(latestPayment.paid_on) : "—"}
             </TableCell>
-            <TableCell className={cn(CELL_CLASS, "pr-4 text-muted-foreground")}>
+            <TableCell className={cn(CELL_CLASS, "text-muted-foreground")}>
                 {latestPayment?.method ? METHOD_LABEL[latestPayment.method] : "—"}
+            </TableCell>
+            <TableCell className={cn(CELL_CLASS, "pr-4 text-right")}>
+                {staysOnFloor ? null : (
+                    <MoveOutMenu
+                        tenancyId={tenancy.id}
+                        tenantName={`${tenant.first_name} ${tenant.last_name}`}
+                        placeName={tenancy.room_label ?? unitName}
+                        startDate={tenancy.start_date}
+                        leaseEndDate={tenancy.lease_end_date}
+                        moveOutDate={tenancy.end_date}
+                        today={today}
+                    />
+                )}
             </TableCell>
         </TableRow>
     );

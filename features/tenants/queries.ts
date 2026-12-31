@@ -4,11 +4,10 @@ import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
 import { cache } from "react";
-import { shiftMonth } from "@/features/properties/month";
 
+/** Includes upcoming tenancies, so rooms booked for later don't look free. */
 export const getPropertyTenancies = cache(async (propertyId: number, month: string) => {
     const supabase = await createClient();
-    const nextMonth = shiftMonth(month, 1);
 
     const { data, error } = await supabase
         .from("units")
@@ -41,7 +40,6 @@ export const getPropertyTenancies = cache(async (propertyId: number, month: stri
         )
       `)
         .eq("property_id", propertyId)
-        .lt("tenancies.start_date", nextMonth)
         .or(`end_date.is.null,end_date.gte.${month}`, {
             referencedTable: "tenancies",
         })

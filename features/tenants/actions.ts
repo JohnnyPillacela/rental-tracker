@@ -4,10 +4,16 @@
 
 import { revalidatePath } from "next/cache";
 import { isValid, parseISO } from "date-fns";
+import { formatDate, formatMonthLabel } from "@/features/properties/format";
 import { createClient, getUserResult } from "@/lib/supabase/server";
 import { ROOM_LABELS } from "./rooms";
 
 export type AddTenantState =
+    | { ok: true }
+    | { ok: false; error: string }
+    | null;
+
+export type MoveOutState =
     | { ok: true }
     | { ok: false; error: string }
     | null;
@@ -135,6 +141,99 @@ export async function addTenant(
             );
         }
         return fail("Could not add tenant.");
+    }
+
+    revalidatePath("/properties/[propertyId]", "page");
+    return { ok: true };
+}
+
+/** Sets the tenant's last day. A blank date means they are not moving out. */
+export async function setMoveOutDate(
+    _prev: MoveOutState,
+    formData: FormData,
+): Promise<MoveOutState> {
+    const fail = (error: string): MoveOutState => ({ ok: false, error });
+
+    const tenancyId = Number(formData.get("tenancy_id"));
+    const moveOutDate = formData.get("move_out_date")?.toString().trim() || null;
+
+    if (!Number.isInteger(tenancyId) || tenancyId <= 0) {
+        return fail("Invalid tenant.");
+    }
+    if (moveOutDate !== null && !isDate(moveOutDate)) {
+        return fail("Enter a valid last day.");
+    }
+
+    const userResult = await getUserResult();
+    if (!userResult.ok) {
+        return fail("Service temporarily unavailable. Try again.");
+    }
+    if (!userResult.data) {
+        return fail("You must be signed in.");
+    }
+
+    // Row-level security only returns the landlord's own tenancies.
+    const supabase = await createClient();
+    const { data: tenancy, error: tenancyError } = await supabase
+        .from("tenancies")
+        .select("start_date, tenant:tenants!inner (first_name)")
+        .eq("id", tenancyId)
+        .maybeSingle();
+
+    if (tenancyError) {
+        console.error("Failed to load tenancy:", tenancyError.message);
+        return fail("Could not save the move-out date.");
+    }
+    if (!tenancy) {
+        return fail("Tenant not found.");
+    }
+
+    if (moveOutDate !== null) {
+        if (moveOutDate < tenancy.start_date) {
+            return fail(
+                `The last day can't be before ${formatDate(tenancy.start_date)}, when they moved in.`,
+            );
+        }
+
+        // Rent already paid for a later month would be left without a lease.
+        const moveOutMonth = `${moveOutDate.slice(0, 7)}-01`;
+        const { data: laterPayment, error: paymentError } = await supabase
+            .from("rent_payments")
+            .select("period_month")
+            .eq("tenancy_id", tenancyId)
+            .gt("period_month", moveOutMonth)
+            .order("period_month", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+        if (paymentError) {
+            console.error("Failed to check payments:", paymentError.message);
+            return fail("Could not save the move-out date.");
+        }
+        if (laterPayment) {
+            return fail(
+                `${tenancy.tenant.first_name} already has a payment for ${formatMonthLabel(laterPayment.period_month)}. Choose a later date or remove that payment first.`,
+            );
+        }
+    }
+
+    const { data: updated, error: updateError } = await supabase
+        .from("tenancies")
+        .update({ end_date: moveOutDate })
+        .eq("id", tenancyId)
+        .select("id")
+        .maybeSingle();
+
+    if (updateError) {
+        console.error("Failed to set move-out date:", updateError.message);
+        return fail(
+            updateError.code === EXCLUSION_VIOLATION
+                ? "Someone else is already booked for those dates."
+                : "Could not save the move-out date.",
+        );
+    }
+    if (!updated) {
+        return fail("Tenant not found.");
     }
 
     revalidatePath("/properties/[propertyId]", "page");
