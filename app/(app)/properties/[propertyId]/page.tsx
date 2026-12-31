@@ -1,9 +1,18 @@
 // app/(app)/properties/[propertyId]/page.tsx
 
 import { notFound } from "next/navigation";
-import { getProperty, getPropertyMortgagePeriods, getPropertyPhotoUrl } from "@/features/properties/queries";
+import {
+    getProperty,
+    getPropertyMortgagePeriods,
+    getPropertyPhotoUrl,
+    getPropertyUtilityBills,
+} from "@/features/properties/queries";
 import { getMortgageForProperty } from "@/features/properties/summary";
+import { PaymentsByUnit } from "@/features/payments/components/payments-by-unit";
 import { PropertyHero } from "@/features/properties/components/property-hero";
+import { PropertyOverview } from "@/features/properties/components/property-overview";
+import { PropertyTabs } from "@/features/properties/components/property-tabs";
+import { UtilityBillsTable } from "@/features/properties/components/utility-bills-table";
 import { requireUser } from "@/lib/supabase/server";
 import { DeletePropertyDialog } from "@/features/properties/components/delete-property-form";
 import { TenantsByUnit } from "@/features/tenants/components/tenants-by-unit";
@@ -37,8 +46,9 @@ export default async function PropertyPage({
     const month = DEFAULT_DASHBOARD_MONTH;
     // Today may be different in vercel server environment because it's not timezone aware
     const today = format(new Date(), "yyyy-MM-dd");
-    const [units, mortgagePeriods, photoUrl] = await Promise.all([
+    const [units, utilityBills, mortgagePeriods, photoUrl] = await Promise.all([
         getPropertyTenancies(propertyId, month),
+        getPropertyUtilityBills(propertyId, month),
         getPropertyMortgagePeriods(propertyId),
         getPropertyPhotoUrl(property.photo_path),
     ]);
@@ -55,11 +65,17 @@ export default async function PropertyPage({
             </section>
 
             <section className="py-2">
-                <TenantsByUnit units={units} month={month} today={today} />
-            </section>
-
-            <section className="py-2">
-                <DeletePropertyDialog propertyId={`${propertyId}`} />
+                <PropertyTabs
+                    overview={
+                        <div className="flex flex-col items-start gap-10 *:first:w-full">
+                            <PropertyOverview units={units} utilityBills={utilityBills} month={month} />
+                            <DeletePropertyDialog propertyId={`${propertyId}`} />
+                        </div>
+                    }
+                    payments={<PaymentsByUnit units={units} month={month} today={today} />}
+                    utilities={<UtilityBillsTable utilityBills={utilityBills} month={month} />}
+                    tenants={<TenantsByUnit units={units} month={month} today={today} />}
+                />
             </section>
         </div>
     );

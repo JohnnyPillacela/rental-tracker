@@ -9,7 +9,7 @@ type SummaryCardsProps = {
   summary: DashboardSummary;
 };
 
-function MetricGroup({
+export function MetricGroup({
   title,
   children,
 }: {
@@ -24,7 +24,7 @@ function MetricGroup({
   );
 }
 
-function Metric({
+export function Metric({
   label,
   value,
   hint,

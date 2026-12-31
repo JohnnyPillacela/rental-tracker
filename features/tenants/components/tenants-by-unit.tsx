@@ -2,8 +2,6 @@
 
 "use client";
 
-import { useState } from "react";
-import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import {
     Table,
     TableBody,
@@ -15,59 +13,18 @@ import {
 import { formatCurrency, formatDate, formatMonthLabel } from "@/features/properties/format";
 import { AddTenantDialog } from "@/features/tenants/components/add-tenant-dialog";
 import { MoveOutMenu } from "@/features/tenants/components/move-out-dialog";
+import {
+    CELL_CLASS,
+    HEAD_CLASS,
+    UnitToggle,
+    useOpenUnits,
+} from "@/features/tenants/components/unit-table";
 import { dayAfter, getLeaseLabel } from "@/features/tenants/lease";
 import type { UnitTenancy, UnitWithTenancies } from "@/features/tenants/queries";
-import {
-    getRentDueDate,
-    getTenancyRentStatus,
-    isTenancyActive,
-    unitScheduledTotal,
-    type TenancyRentStatus,
-} from "@/features/tenants/rent-status";
-import type { Database } from "@/lib/supabase/database.types";
+import { isTenancyActive, unitScheduledTotal } from "@/features/tenants/rent-status";
 import { cn } from "@/lib/utils";
 
-type PaymentMethod = Database["public"]["Enums"]["payment_method"];
-type RentPayment = UnitTenancy["rent_payments"][number];
-
-const COLUMN_COUNT = 8;
-
-const HEAD_CLASS =
-    "h-9 px-3 text-[11px] font-medium tracking-[0.08em] text-muted-foreground uppercase";
-const CELL_CLASS = "px-3 py-2.5";
-
-const STATUS: Record<
-    TenancyRentStatus,
-    { label: string; dotClassName: string; textClassName: string }
-> = {
-    paid: {
-        label: "Paid",
-        dotClassName: "bg-emerald-600",
-        textClassName: "text-foreground",
-    },
-    partial: {
-        label: "Partial",
-        dotClassName: "bg-amber-500",
-        textClassName: "text-foreground",
-    },
-    unpaid: {
-        label: "Unpaid",
-        dotClassName: "bg-destructive",
-        textClassName: "text-destructive",
-    },
-    due: {
-        label: "Due",
-        dotClassName: "bg-muted-foreground/45",
-        textClassName: "text-muted-foreground",
-    },
-};
-
-const METHOD_LABEL: Record<PaymentMethod, string> = {
-    cash: "Cash",
-    check: "Check",
-    zelle: "Zelle",
-    other: "Other",
-};
+const COLUMN_COUNT = 5;
 
 type TenantsByUnitProps = {
     units: UnitWithTenancies[];
@@ -76,21 +33,7 @@ type TenantsByUnitProps = {
 };
 
 export function TenantsByUnit({ units, month, today }: TenantsByUnitProps) {
-    const [openUnitIds, setOpenUnitIds] = useState<Set<number>>(
-        () => new Set(units.slice(0, 1).map((unit) => unit.id)),
-    );
-
-    function toggleUnit(unitId: number) {
-        setOpenUnitIds((current) => {
-            const next = new Set(current);
-            if (next.has(unitId)) {
-                next.delete(unitId);
-            } else {
-                next.add(unitId);
-            }
-            return next;
-        });
-    }
+    const { openUnitIds, toggleUnit } = useOpenUnits(units);
 
     if (units.length === 0) {
         return <p className="text-sm text-muted-foreground">This property has no units yet.</p>;
@@ -109,11 +52,8 @@ export function TenantsByUnit({ units, month, today }: TenantsByUnitProps) {
                         <TableRow className="border-b bg-muted/40 hover:bg-muted/40">
                             <TableHead className={cn(HEAD_CLASS, "pl-4")}>Tenant</TableHead>
                             <TableHead className={HEAD_CLASS}>Room</TableHead>
+                            <TableHead className={HEAD_CLASS}>Lease</TableHead>
                             <TableHead className={cn(HEAD_CLASS, "text-right")}>Monthly rent</TableHead>
-                            <TableHead className={HEAD_CLASS}>Due date</TableHead>
-                            <TableHead className={HEAD_CLASS}>Status</TableHead>
-                            <TableHead className={HEAD_CLASS}>Paid on</TableHead>
-                            <TableHead className={HEAD_CLASS}>Method</TableHead>
                             <TableHead className={cn(HEAD_CLASS, "w-0 pr-4")}>
                                 <span className="sr-only">Options</span>
                             </TableHead>
@@ -149,11 +89,6 @@ function UnitGroup({ unit, month, today, open, onToggle }: UnitGroupProps) {
     );
     const total = unitScheduledTotal(activeTenancies, month);
     const tenantCount = activeTenancies.length;
-    const Chevron = open ? ChevronDownIcon : ChevronRightIcon;
-    const occupancyLabel =
-        tenantCount === 0
-            ? "Vacant"
-            : `${tenantCount} ${tenantCount === 1 ? "tenant" : "tenants"}`;
 
     // Availability looks at every loaded lease, including ones that start later.
     const wholeLeases = unit.tenancies.filter((t) => t.room_label === null);
@@ -184,22 +119,18 @@ function UnitGroup({ unit, month, today, open, onToggle }: UnitGroupProps) {
     return (
         <TableBody className="border-b last:border-b-0">
             <TableRow className="bg-muted/25 hover:bg-muted/45">
-                <TableCell colSpan={2} className={cn(CELL_CLASS, "pl-4")}>
-                    <button
-                        type="button"
-                        aria-expanded={open}
-                        onClick={onToggle}
-                        className="flex items-center gap-2 text-left"
-                    >
-                        <Chevron className="size-3.5 shrink-0 text-muted-foreground" />
-                        <span className="font-medium">{unit.name}</span>
-                        <span className="text-xs text-muted-foreground">{occupancyLabel}</span>
-                    </button>
+                <TableCell colSpan={3} className={cn(CELL_CLASS, "pl-4")}>
+                    <UnitToggle
+                        name={unit.name}
+                        tenantCount={tenantCount}
+                        open={open}
+                        onToggle={onToggle}
+                    />
                 </TableCell>
                 <TableCell className={cn(CELL_CLASS, "financial-value text-right")}>
                     {formatCurrency(total)}
                 </TableCell>
-                <TableCell colSpan={COLUMN_COUNT - 3} className={cn(CELL_CLASS, "pr-4 text-right")}>
+                <TableCell className={cn(CELL_CLASS, "pr-4 text-right")}>
                     {openWholeLease ? (
                         <span className="text-xs text-muted-foreground">
                             {isTenancyActive(openWholeLease, month)
@@ -265,15 +196,6 @@ function TenancyRow({ tenancy, unitName, staysOnFloor, month, today }: TenancyRo
         tenancy.end_date !== null && !staysOnFloor
             ? `Moves out ${formatDate(tenancy.end_date)}`
             : getLeaseLabel(tenancy.lease_end_date, month);
-    const payments = tenancy.rent_payments.filter(
-        (payment) => payment.period_month === month,
-    );
-    const status = STATUS[getTenancyRentStatus(tenancy, payments, month, today)];
-    const latestPayment = payments.reduce<RentPayment | null>(
-        (latest, payment) =>
-            latest === null || payment.paid_on > latest.paid_on ? payment : latest,
-        null,
-    );
 
     return (
         <TableRow className="hover:bg-muted/30">
@@ -288,29 +210,11 @@ function TenancyRow({ tenancy, unitName, staysOnFloor, month, today }: TenancyRo
                 </div>
             </TableCell>
             <TableCell className={cn(CELL_CLASS, "text-muted-foreground")}>
-                <p>{tenancy.room_label ?? "Whole unit"}</p>
-                <p className="text-xs">{leaseLabel}</p>
+                {tenancy.room_label ?? "Whole unit"}
             </TableCell>
+            <TableCell className={cn(CELL_CLASS, "text-muted-foreground")}>{leaseLabel}</TableCell>
             <TableCell className={cn(CELL_CLASS, "financial-value text-right")}>
                 {formatCurrency(tenancy.monthly_rent)}
-            </TableCell>
-            <TableCell className={cn(CELL_CLASS, "tabular-nums text-muted-foreground")}>
-                {formatDate(getRentDueDate(month, tenancy.rent_due_day))}
-            </TableCell>
-            <TableCell className={CELL_CLASS}>
-                <span className={cn("inline-flex items-center gap-1.5", status.textClassName)}>
-                    <span
-                        aria-hidden="true"
-                        className={cn("size-1.5 shrink-0 rounded-full", status.dotClassName)}
-                    />
-                    {status.label}
-                </span>
-            </TableCell>
-            <TableCell className={cn(CELL_CLASS, "tabular-nums text-muted-foreground")}>
-                {latestPayment ? formatDate(latestPayment.paid_on) : "—"}
-            </TableCell>
-            <TableCell className={cn(CELL_CLASS, "text-muted-foreground")}>
-                {latestPayment?.method ? METHOD_LABEL[latestPayment.method] : "—"}
             </TableCell>
             <TableCell className={cn(CELL_CLASS, "pr-4 text-right")}>
                 {staysOnFloor ? null : (

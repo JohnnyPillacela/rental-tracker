@@ -54,6 +54,38 @@ export function getTenancyRentStatus(
   return "due";
 }
 
+/**
+ * Rent for the month across active tenancies. "owed" is worked out per tenancy,
+ * so one overpayment can't hide another tenant's balance.
+ */
+export function getRentTotals(
+  tenancies: (TenancyPeriod & { monthly_rent: number; rent_payments: RentPayment[] })[],
+  month: string,
+): { expected: number; collected: number; owed: number } {
+  let expectedCents = 0;
+  let collectedCents = 0;
+  let owedCents = 0;
+
+  for (const tenancy of tenancies) {
+    if (!isTenancyActive(tenancy, month)) continue;
+
+    const rentCents = toCents(tenancy.monthly_rent);
+    const paidCents = tenancy.rent_payments
+      .filter((payment) => payment.period_month === month)
+      .reduce((total, payment) => total + toCents(payment.amount), 0);
+
+    expectedCents += rentCents;
+    collectedCents += paidCents;
+    owedCents += Math.max(rentCents - paidCents, 0);
+  }
+
+  return {
+    expected: expectedCents / 100,
+    collected: collectedCents / 100,
+    owed: owedCents / 100,
+  };
+}
+
 export function unitScheduledTotal(
   tenancies: (TenancyPeriod & { monthly_rent: number })[],
   month: string,
