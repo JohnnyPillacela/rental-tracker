@@ -207,7 +207,7 @@ begin
   values (
     v_second_floor_id,
     v_john_id,
-    'Front Room',
+    'Room A',
     1000.00,
     '2025-01-01',
     '2026-02-28'
@@ -225,7 +225,7 @@ begin
   values (
     v_second_floor_id,
     v_john_id,
-    'Front Room',
+    'Room A',
     1100.00,
     '2026-03-01',
     'Rent increase from $1,000.'
@@ -241,7 +241,7 @@ begin
   values (
     v_second_floor_id,
     v_james_id,
-    'Back Room',
+    'Room B',
     1500.00,
     '2025-01-01'
   )

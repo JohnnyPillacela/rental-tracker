@@ -4,6 +4,7 @@
 
 import { useState } from "react";
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
+import { addDays, format, parseISO } from "date-fns";
 import {
     Table,
     TableBody,
@@ -13,6 +14,7 @@ import {
     TableRow,
 } from "@/components/ui/table";
 import { formatCurrency, formatDate, formatMonthLabel } from "@/features/properties/format";
+import { AddTenantDialog } from "@/features/tenants/components/add-tenant-dialog";
 import type { UnitTenancy, UnitWithTenancies } from "@/features/tenants/queries";
 import {
     getRentDueDate,
@@ -129,6 +131,11 @@ export function TenantsByUnit({ units, month, today }: TenantsByUnitProps) {
     );
 }
 
+/** Both dates are YYYY-MM-DD. */
+function dayAfter(date: string): string {
+    return format(addDays(parseISO(date), 1), "yyyy-MM-dd");
+}
+
 type UnitGroupProps = {
     unit: UnitWithTenancies;
     month: string;
@@ -149,6 +156,22 @@ function UnitGroup({ unit, month, today, open, onToggle }: UnitGroupProps) {
             ? "Vacant"
             : `${tenantCount} ${tenantCount === 1 ? "tenant" : "tenants"}`;
 
+    const wholeLeases = activeTenancies.filter((t) => t.room_label === null);
+    const roomLeases = activeTenancies.filter((t) => t.room_label !== null);
+
+    // A whole-apartment lease with no end date leaves nothing to rent.
+    const rentedWhole = wholeLeases.some((t) => t.end_date === null);
+
+    const takenRooms = roomLeases
+        .filter((t) => t.end_date === null)
+        .flatMap((t) => t.room_label ?? []);
+
+    const lastWholeEndDate = wholeLeases
+        .flatMap((t) => t.end_date ?? [])
+        .sort()
+        .at(-1);
+    const defaultStartDate = lastWholeEndDate ? dayAfter(lastWholeEndDate) : month;
+
     return (
         <TableBody className="border-b last:border-b-0">
             <TableRow className="bg-muted/25 hover:bg-muted/45">
@@ -167,7 +190,21 @@ function UnitGroup({ unit, month, today, open, onToggle }: UnitGroupProps) {
                 <TableCell className={cn(CELL_CLASS, "financial-value text-right")}>
                     {formatCurrency(total)}
                 </TableCell>
-                <TableCell colSpan={COLUMN_COUNT - 3} className={cn(CELL_CLASS, "pr-4")} />
+                <TableCell colSpan={COLUMN_COUNT - 3} className={cn(CELL_CLASS, "pr-4 text-right")}>
+                    {rentedWhole ? (
+                        <span className="text-xs text-muted-foreground">
+                            Rented as a whole apartment
+                        </span>
+                    ) : (
+                        <AddTenantDialog
+                            unitId={unit.id}
+                            unitName={unit.name}
+                            takenRooms={takenRooms}
+                            defaultByRoom={roomLeases.length > 0}
+                            defaultStartDate={defaultStartDate}
+                        />
+                    )}
+                </TableCell>
             </TableRow>
 
             {open && tenantCount === 0 ? (
