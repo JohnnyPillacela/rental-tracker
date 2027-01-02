@@ -10,7 +10,10 @@ import {
     TableHeader,
     TableRow,
 } from "@/components/ui/table";
-import { formatCurrency, formatDate, formatMonthLabel } from "@/features/properties/format";
+import { MonthPicker } from "@/features/properties/components/month-picker";
+import { formatCurrency, formatDate } from "@/features/properties/format";
+import type { MonthRange } from "@/features/properties/month";
+import { useMonthParam } from "@/features/properties/use-month-param";
 import {
     CELL_CLASS,
     HEAD_CLASS,
@@ -65,15 +68,16 @@ const METHOD_LABEL: Record<PaymentMethod, string> = {
     zelle: "Zelle",
     other: "Other",
 };
-
 type PaymentsByUnitProps = {
     units: UnitWithTenancies[];
-    month: string;
     today: string;
+    range: MonthRange;
+    currentMonth: string;
 };
 
 /** Payments only. Adding and moving out tenants belongs in the Tenants tab. */
-export function PaymentsByUnit({ units, month, today }: PaymentsByUnitProps) {
+export function PaymentsByUnit({ units, today, range, currentMonth }: PaymentsByUnitProps) {
+    const [month, setMonth] = useMonthParam("paymentsMonth", range, currentMonth);
     const { openUnitIds, toggleUnit } = useOpenUnits(units);
 
     if (units.length === 0) {
@@ -82,9 +86,14 @@ export function PaymentsByUnit({ units, month, today }: PaymentsByUnitProps) {
 
     return (
         <section>
-            <div className="mb-3 flex items-baseline justify-between gap-4">
+            <div className="mb-3 flex items-center justify-between gap-4">
                 <h2 className="text-sm font-medium">Rent payments</h2>
-                <p className="text-xs text-muted-foreground">{formatMonthLabel(month)}</p>
+                <MonthPicker
+                    month={month}
+                    range={range}
+                    currentMonth={currentMonth}
+                    onMonthChange={setMonth}
+                />
             </div>
 
             <div className="overflow-hidden rounded-lg border bg-card">

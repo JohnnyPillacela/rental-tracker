@@ -16,9 +16,13 @@ import { UtilityBillsTable } from "@/features/properties/components/utility-bill
 import { requireUser } from "@/lib/supabase/server";
 import { DeletePropertyDialog } from "@/features/properties/components/delete-property-form";
 import { TenantsByUnit } from "@/features/tenants/components/tenants-by-unit";
-import { DEFAULT_DASHBOARD_MONTH } from "@/features/properties/month";
+import { 
+    DEFAULT_DASHBOARD_MONTH,
+    getMonthRange,
+    toMonth,
+} from "@/features/properties/month";
 import { format } from "date-fns";
-import { getPropertyTenancies } from "@/features/tenants/queries";
+import { getEarliestLeaseStart, getPropertyTenancies } from "@/features/tenants/queries";
 
 type PropertyPageProps = {
     params: Promise<{
@@ -38,16 +42,25 @@ export default async function PropertyPage({
         notFound();
     }
 
-    const property = await getProperty(propertyId);
+    const [property, earliestLeaseStart] = await Promise.all([
+        getProperty(propertyId),
+        getEarliestLeaseStart(propertyId),
+    ]);
     if (!property) {
         notFound();
     }
 
+    // Overview, Utilities and Tenants stay on this month until they get a picker.
     const month = DEFAULT_DASHBOARD_MONTH;
     // Today may be different in vercel server environment because it's not timezone aware
     const today = format(new Date(), "yyyy-MM-dd");
-    const [units, utilityBills, mortgagePeriods, photoUrl] = await Promise.all([
+    const currentMonth = toMonth(today);
+
+    const paymentsRange = getMonthRange(earliestLeaseStart, currentMonth);
+
+    const [units, paymentUnits, utilityBills, mortgagePeriods, photoUrl] = await Promise.all([
         getPropertyTenancies(propertyId, month),
+        getPropertyTenancies(propertyId, paymentsRange.min, paymentsRange.max),
         getPropertyUtilityBills(propertyId, month),
         getPropertyMortgagePeriods(propertyId),
         getPropertyPhotoUrl(property.photo_path),
@@ -72,7 +85,14 @@ export default async function PropertyPage({
                             <DeletePropertyDialog propertyId={`${propertyId}`} />
                         </div>
                     }
-                    payments={<PaymentsByUnit units={units} month={month} today={today} />}
+                    payments={
+                        <PaymentsByUnit
+                            units={paymentUnits}
+                            today={today}
+                            range={paymentsRange}
+                            currentMonth={currentMonth}
+                        />
+                    }
                     utilities={<UtilityBillsTable utilityBills={utilityBills} month={month} />}
                     tenants={<TenantsByUnit units={units} month={month} today={today} />}
                 />
